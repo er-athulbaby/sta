@@ -99,7 +99,9 @@ it('imports the untouched default template', function () {
     (new PeopleTemplateExport)->writeTo($path);
     $result = app(PeopleImporter::class)->import($path, Association::factory()->create());
 
-    expect($result->errors)->toBe([])->and($result->created)->toBe(1);
+    expect($result->errors)->toBe([])->and($result->created)->toBe(2)
+        ->and(Person::where('type', 'athlete')->sole()->first_name)->toBe('Ahmed')
+        ->and(Person::where('type', 'official')->sole()->function)->toBe('Head Coach');
 });
 
 it('ignores position for athletes', function () {

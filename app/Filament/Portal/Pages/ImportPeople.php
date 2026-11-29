@@ -47,7 +47,7 @@ class ImportPeople extends Page
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            Text::make('Download the template, fill one row per athlete or team official, then upload it. Every row is checked first; nothing is saved unless all rows are valid. Photos, scans and clothing sizes are added afterwards on each person.'),
+            Text::make('Download the template, fill one row per athlete or team official (replace the two example rows), then upload it. Every row is checked first; nothing is saved unless all rows are valid. Photos, scans and clothing sizes are added afterwards on each person.'),
             Form::make([EmbeddedSchema::make('form')])->id('form'),
             View::make('filament.portal.pages.import-errors'),
         ]);

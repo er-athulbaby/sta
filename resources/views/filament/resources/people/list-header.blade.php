@@ -11,6 +11,9 @@
         @if (\App\Enums\StaArea::People->can(\App\Enums\StaAction::Print))
             <button type="button" wire:click="exportExcel" style="{{ $secondary }}">Export Excel</button>
         @endif
+        @if (\App\Filament\Pages\ImportPeople::canAccess())
+            <a href="{{ \App\Filament\Pages\ImportPeople::getUrl() }}" style="{{ $secondary }}">Import Excel</a>
+        @endif
         @if (\App\Filament\Resources\People\PersonResource::canCreate())
             <a href="{{ \App\Filament\Resources\People\PersonResource::getUrl('create') }}" style="{{ $secondary }}">Add person</a>
         @endif
