@@ -114,7 +114,7 @@ it('gives STA the Short List meters and the justification card', function () {
 
     livewire(StaPhase4Edit::class, ['record' => $this->game->getRouteKey(), 'submission' => $p4])
         ->assertSee('Judo · Short List vs maximum')->assertSee('Over a maximum')->assertSee('Justification needed')
-        ->assertSeeHtml('<span aria-hidden="true" class="sta-avatar">')
+        ->assertSeeHtml('<span class="sta-avatar" role="img"')
         ->set("athletes.{$this->m60->id}", [(string) $this->ali->id])->set('justification', 'Kept for the record')->call('save')->assertHasNoErrors()
         ->assertSee('Within all maximums — no justification needed.')->assertSee('Justification')->assertDontSee('Justification needed');
 

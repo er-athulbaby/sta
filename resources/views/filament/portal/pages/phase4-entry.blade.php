@@ -106,7 +106,7 @@
                                             <div wire:key="card-{{ $g['key'] }}-{{ $e['slot'] }}-{{ $e['id'] }}" data-card
                                                 @if ($movable) draggable="true" x-on:dragstart="$event.dataTransfer.setData('text/plain', '{{ $g['kind'] }}|{{ $e['slot'] }}|{{ $e['id'] }}')" @endif
                                                 style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--sta-bg-surface, #FFFFFF); border: 1px solid var(--sta-bd-line, #E2E8F0){{ $movable ? '; cursor: grab' : '' }}">
-                                                <span aria-hidden="true" class="sta-avatar">{{ \App\Support\Sta::initials($p->fullName()) }}</span>
+                                                <x-sta.person-avatar :name="$p->fullName()" :photo="$p->photo_path" />
                                                 <span style="display: flex; flex-direction: column; min-width: 0; flex: 1">
                                                     <x-sta.person-link :person="$p" style="font-weight: 600; color: var(--sta-fg-text, #0F172A)" />
                                                     <span style="font-size: 12px; color: var(--sta-fg-muted, #475569)">{{ $p->code }}@if ($p->gender) · {{ $p->gender->label() }}@endif</span>

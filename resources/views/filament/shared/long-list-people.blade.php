@@ -16,7 +16,7 @@
                     <tr wire:key="person-{{ $p->id }}">
                         <td>
                             <div class="sta-who">
-                                <x-sta.person-avatar :name="$p->fullName()" />
+                                <x-sta.person-avatar :name="$p->fullName()" :photo="$p->photo_path" />
                                 <div class="sta-who-text"><x-sta.person-link :person="$p" class="sta-who-name" /><span class="sta-who-sub">{{ $p->code }}</span></div>
                             </div>
                         </td>

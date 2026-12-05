@@ -160,7 +160,7 @@
                             <tr wire:key="people-{{ $p->id }}" style="border-top: 1px solid var(--sta-bd-row, #EEF2F6)">
                                 <td style="padding: 10px 20px">
                                     <div style="display: flex; align-items: center; gap: 10px">
-                                        <div role="img" aria-label="Photo of {{ $p->fullName() }}" class="sta-avatar">{{ \App\Support\Sta::initials($p->fullName()) }}</div>
+                                        <x-sta.person-avatar :name="$p->fullName()" :photo="$p->photo_path" />
                                         <div style="display: flex; flex-direction: column">
                                             <x-sta.person-link :person="$p" style="font-weight: 600" />
                                             <span style="font-size: 12px; color: var(--sta-fg-muted, #475569)">{{ $p->code }}</span>

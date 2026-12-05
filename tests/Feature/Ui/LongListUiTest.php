@@ -391,7 +391,7 @@ it('draws team officials like athletes in List and Grid', function () {
     livewire(Phase3Entry::class, ['game' => $this->game->id])
         ->assertSeeHtml('aria-label="Team officials" data-view="list"')->assertSeeHtml('aria-label="Team officials" data-view="grid"')
         ->assertSeeHtmlInOrder(['data-view="list"', 'Team official', 'Function', 'Mobile', 'Scans', 'Warning',
-            'class="sta-avatar">CK', 'Coach Karim', $this->coach->code, 'Head Coach', '+973 3644 7712',
+            'alt="Photo of Coach Karim"', 'Coach Karim', $this->coach->code, 'Head Coach', '+973 3644 7712',
             'data-view="grid"', 'sta-avatar sta-avatar-lg', 'Coach Karim', 'Function', 'Head Coach', 'Passport scan'])
         ->assertDontSeeHtml('min-width: 720px'); // the old plain Name / Function / Mobile / Email / Passport table
 });

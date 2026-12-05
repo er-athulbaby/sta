@@ -46,7 +46,7 @@
                         <tr wire:key="{{ $this->getId() }}.table.records.{{ $this->getTableRecordKey($p) }}" style="border-top: 1px solid var(--sta-bd-row, #EEF2F6){{ $on ? '; background: var(--sta-bg-row-active, #F1F5FB)' : '' }}">
                             <td style="padding: 8px 20px">
                                 <button type="button" wire:click="selectPerson({{ $p->id }})" aria-pressed="{{ $on ? 'true' : 'false' }}" style="display: flex; align-items: center; gap: 12px; min-height: 44px; border: 0; background: transparent; padding: 0; cursor: pointer; font: inherit; color: inherit; text-align: left">
-                                    <span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 50%; background: var(--sta-bg-selected, #E8EEF6); color: var(--sta-fg-brand, #1F3A5F); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; flex-shrink: 0">{{ \App\Support\Sta::initials($p->fullName()) }}</span>
+                                    <x-sta.person-avatar :name="$p->fullName()" :photo="$p->photo_path" />
                                     <span style="font-weight: 600">{{ $p->fullName() }}</span>
                                 </button>
                             </td>
@@ -101,7 +101,7 @@
         @endphp
         <aside aria-labelledby="person-title" wire:key="people-aside-{{ $person->id }}" style="flex: 1 1 360px; background: var(--sta-bg-surface, #FFFFFF); border: 1px solid var(--sta-bd-line, #E2E8F0); border-radius: 14px; display: flex; flex-direction: column">
             <div style="display: flex; align-items: center; gap: 14px; padding: 18px 20px; border-bottom: 1px solid var(--sta-bd-line, #E2E8F0)">
-                <div role="img" aria-label="Photo of {{ $person->fullName() }}" style="width: 60px; height: 60px; border-radius: 50%; background: var(--sta-bg-selected, #E8EEF6); color: var(--sta-fg-brand, #1F3A5F); display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; flex-shrink: 0">{{ \App\Support\Sta::initials($person->fullName()) }}</div>
+                <x-sta.person-avatar :name="$person->fullName()" :photo="$person->photo_path" size="xl" />
                 <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
                     <h2 id="person-title" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">{{ $person->fullName() }}</h2>
                     <span style="font-size: 13px; color: var(--sta-fg-muted, #475569)">{{ $person->type === \App\Enums\PersonType::Official ? 'Team official · '.($person->function ?: '—') : 'Athlete' }} · {{ $person->association?->name }}</span>
