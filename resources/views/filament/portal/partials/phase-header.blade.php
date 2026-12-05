@@ -17,7 +17,8 @@
         @endforeach
     </span>
     <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
-        <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700">{{ $title }}</h1>
+        <x-sta.game-logo :game="$this->gameModel" />
+        <h1style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700">{{ $title }}</h1>
         <x-sta.phase-chip :phase="$p" :label="'Phase '.$p.' of 4 · '.$phaseState" style="height: 28px" />
         @if ($showPill)
             <x-sta.pill :status="\App\Support\Sta::submissionPill($status)" style="height: 28px; padding: 0 12px">{{ $status->label().$saved }}</x-sta.pill>

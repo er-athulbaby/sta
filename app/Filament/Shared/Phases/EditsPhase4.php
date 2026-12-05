@@ -78,9 +78,23 @@ trait EditsPhase4
         return app(ShortListChecks::class)->overLimits($this->submission, [$this->athletes, $this->officials]);
     }
 
+    /** @return array<int, list<string>> the submitted Long List's game_event_id => athlete ids (default Short List events) */
+    #[Unexposed]
+    public function longListEvents(): array
+    {
+        return app(ShortListChecks::class)->longListSelection($this->submission)[0];
+    }
+
+    /** @return list<string> the ids of the athletes on the Short List in one sport (in any of its events) */
+    private function shortListedIn(GameSport $gs): array
+    {
+        return $gs->gameEvents->flatMap(fn ($ge) => array_map('strval', (array) ($this->athletes[$ge->id] ?? [])))->unique()->values()->all();
+    }
+
     /**
-     * Moves one Long List slot onto the Short List (athletes: per game event, officials: per game sport). Inactive people are
-     * refused; going over a maximum stays allowed (it needs a justification) but is warned with the limit message.
+     * Moves one Long List person onto the Short List of a game sport ($slot): an athlete with their Long List events of that
+     * sport, a team official as is. Inactive people are refused; going over a maximum stays allowed (it needs a justification)
+     * but is warned with the limit message.
      */
     public function addToShortList(string $kind, int $slot, int $personId): void
     {
@@ -88,7 +102,8 @@ trait EditsPhase4
             return;
         }
         [$athletes, $officials] = $this->longListSlots();
-        if (! in_array((string) $personId, ($kind === 'athletes' ? $athletes : $officials)[$slot] ?? [], true)) {
+        $gs = $this->visibleSports()->firstWhere('id', $slot);
+        if (! $gs || ! in_array((string) $personId, ($kind === 'athletes' ? $athletes : $officials)[$slot] ?? [], true)) {
             return;
         }
         $person = $this->longListPeople()->get($personId);
@@ -98,7 +113,13 @@ trait EditsPhase4
             return;
         }
         $before = collect($this->overLimits())->map(fn ($o) => $o['game_sport_id'].$o['kind'])->all();
-        $this->{$kind}[$slot] = array_values(array_unique([...array_map('strval', (array) ($this->{$kind}[$slot] ?? [])), (string) $personId]));
+        $add = fn (string $prop, int $key) => $this->{$prop}[$key] = array_values(array_unique([...array_map('strval', (array) ($this->{$prop}[$key] ?? [])), (string) $personId]));
+        if ($kind === 'officials') {
+            $add('officials', $slot);
+        } else {
+            $longList = $this->longListEvents();
+            $gs->gameEvents->filter(fn ($ge) => in_array((string) $personId, $longList[$ge->id] ?? [], true))->each(fn ($ge) => $add('athletes', $ge->id));
+        }
         foreach ($this->overLimits() as $o) {
             if (! in_array($o['game_sport_id'].$o['kind'], $before, true)) {
                 Notification::make()->warning()->title('Over the maximum: '.ShortListChecks::describe($o))
@@ -107,12 +128,51 @@ trait EditsPhase4
         }
     }
 
+    /** Takes a person off the Short List of a game sport ($slot): an athlete leaves all of the sport's events. */
     public function removeFromShortList(string $kind, int $slot, int $personId): void
     {
         if ($this->readOnlyReason !== null || ! in_array($kind, ['athletes', 'officials'], true)) {
             return;
         }
-        $this->{$kind}[$slot] = array_values(array_filter(array_map('strval', (array) ($this->{$kind}[$slot] ?? [])), fn ($id) => $id !== (string) $personId));
+        $drop = fn (string $prop, int $key) => $this->{$prop}[$key] = array_values(array_filter(array_map('strval', (array) ($this->{$prop}[$key] ?? [])), fn ($id) => $id !== (string) $personId));
+        if ($kind === 'officials') {
+            $drop('officials', $slot);
+        } else {
+            $this->visibleSports()->firstWhere('id', $slot)?->gameEvents->each(fn ($ge) => $drop('athletes', $ge->id));
+        }
+    }
+
+    /**
+     * The Short List card's Events control: ticks or unticks one event of the athlete's sport, Long List event or not. The event
+     * must match the athlete's gender (mixed events take both), and the athlete keeps at least one event (Remove takes them off).
+     */
+    public function toggleShortListEvent(int $gameEventId, int $personId): void
+    {
+        $gs = $this->visibleSports()->first(fn ($gs) => $gs->gameEvents->contains('id', $gameEventId));
+        $ge = $gs?->gameEvents->firstWhere('id', $gameEventId);
+        if ($this->readOnlyReason !== null || ! $ge || ! in_array((string) $personId, $this->shortListedIn($gs), true)) {
+            return;
+        }
+        $ids = array_map('strval', (array) ($this->athletes[$ge->id] ?? []));
+        if (in_array((string) $personId, $ids, true)) {
+            $others = $gs->gameEvents->where('id', '!=', $ge->id)
+                ->contains(fn ($other) => in_array((string) $personId, array_map('strval', (array) ($this->athletes[$other->id] ?? [])), true));
+            if (! $others) {
+                Notification::make()->warning()->title('Keep at least one event.')->body('Use Remove to take the athlete off the Short List.')->send();
+
+                return;
+            }
+            $this->athletes[$ge->id] = array_values(array_diff($ids, [(string) $personId]));
+
+            return;
+        }
+        $person = $this->longListPeople()->get($personId);
+        if (! LongListChecks::genderMatches($person?->gender, $ge->event->gender)) {
+            Notification::make()->danger()->title("{$person?->fullName()} cannot enter a {$ge->event->gender->label()} event.")->send();
+
+            return;
+        }
+        $this->athletes[$ge->id] = [...$ids, (string) $personId];
     }
 
     public function save(): void

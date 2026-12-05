@@ -17,12 +17,13 @@ class Submission extends Model
     use BelongsToAssociation, HasFactory, LogsActivity;
 
     protected $fillable = ['game_id', 'association_id', 'phase', 'status', 'reference_no', 'revision', 'deadline_override',
-        'submitted_by', 'submitted_at', 'approved_by', 'approved_at', 'pdf_paths', 'justification', 'deadline_note', 'deadline_change'];
+        'submitted_by', 'submitted_at', 'approved_by', 'approved_at', 'pdf_paths', 'justification', 'deadline_note', 'deadline_change',
+        'edit_requested_at', 'edit_requested_by', 'edit_request_reason'];
 
     protected function casts(): array
     {
         return ['status' => SubmissionStatus::class, 'deadline_override' => 'datetime', 'submitted_at' => 'datetime',
-            'approved_at' => 'datetime', 'pdf_paths' => 'array', 'lock_version' => 'integer'];
+            'approved_at' => 'datetime', 'edit_requested_at' => 'datetime', 'pdf_paths' => 'array', 'lock_version' => 'integer'];
     }
 
     /**

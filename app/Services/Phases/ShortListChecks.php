@@ -9,12 +9,12 @@ use App\Models\Person;
 use App\Models\Submission;
 use Illuminate\Support\Facades\DB;
 
-/** Phase 4 (Short List) rules: people come only from the submitted Long List; limits warn, and then need a justification. */
+/** Phase 4 (Short List) rules: people come only from the submitted Long List of the sport (athletes may change events); limits warn, and then need a justification. */
 final class ShortListChecks
 {
     public const LONG_LIST_FIRST = 'Submit the Long List first.';
 
-    public const NOT_ON_LONG_LIST = 'Choose only people on your submitted Long List.';
+    public const NOT_ON_LONG_LIST = 'Choose only people on your submitted Long List for this sport.';
 
     public const JUSTIFICATION_REQUIRED = 'The Short List is over a limit: give a justification before submitting.';
 
@@ -52,26 +52,52 @@ final class ShortListChecks
         });
     }
 
-    /** @return array{0: array<int, list<string>>, 1: array<int, list<string>>} the Long List slots open to the association */
-    public function allowed(Submission $s): array
+    /** @return array{0: array<int, list<string>>, 1: array<int, list<string>>} the submitted Long List [game_event_id => person ids, game_sport_id => person ids] */
+    public function longListSelection(Submission $s): array
     {
         $p3 = $this->longList($s);
 
         return $p3 ? $this->long->selection($p3) : [[], []];
     }
 
-    /** The saved Short List, restricted to the Long List; every Long List slot is present so checkbox arrays bind. */
+    /**
+     * Who may go on the Short List, per sport: athletes on the submitted Long List in any event of the sport (their Short List
+     * events may differ), and the sport's Long List team officials.
+     *
+     * @return array{0: array<int, list<string>>, 1: array<int, list<string>>} [game_sport_id => athlete ids, game_sport_id => official ids]
+     */
+    public function allowed(Submission $s): array
+    {
+        [$athletes, $officials] = $this->longListSelection($s);
+        $events = $this->long->visible($s)[1];
+        $bySport = [];
+        foreach ($athletes as $geId => $ids) {
+            $gsId = $events[$geId]->game_sport_id;
+            $bySport[$gsId] = array_values(array_unique([...$bySport[$gsId] ?? [], ...$ids]));
+        }
+
+        return [$bySport, $officials];
+    }
+
+    /** The saved Short List, restricted to people on the Long List for each sport; every Long List officials slot is present. */
     public function selection(Submission $s): array
     {
         [$allowedAthletes, $allowedOfficials] = $this->allowed($s);
         [$athletes, $officials] = $this->long->selection($s);
-        $pick = fn (array $allowed, array $saved) => collect($allowed)
-            ->map(fn (array $ids, int $slot) => array_values(array_intersect($saved[$slot] ?? [], $ids)))->all();
+        $events = $this->long->visible($s)[1];
+        $pickedAthletes = [];
+        foreach ($athletes as $geId => $ids) {
+            $pickedAthletes[$geId] = array_values(array_intersect($ids, $allowedAthletes[$events[$geId]->game_sport_id] ?? []));
+        }
+        $pickedOfficials = collect($allowedOfficials)->map(fn (array $ids, int $gsId) => array_values(array_intersect($officials[$gsId] ?? [], $ids)))->all();
 
-        return [$pick($allowedAthletes, $athletes), $pick($allowedOfficials, $officials)];
+        return [array_filter($pickedAthletes), $pickedOfficials];
     }
 
     /**
+     * Athletes: each must be on the Long List for the event's sport (any event), active, and of the event's gender.
+     * Officials: each must be on the Long List for that sport, and active.
+     *
      * @param  array<int|string, mixed>  $athletes  game_event_id => person ids
      * @param  array<int|string, mixed>  $officials  game_sport_id => person ids
      * @return array<string, string>
@@ -79,17 +105,30 @@ final class ShortListChecks
     public function errors(Submission $s, array $athletes, array $officials): array
     {
         [$allowedAthletes, $allowedOfficials] = $this->allowed($s);
-        // Someone deactivated after the Long List was submitted can't go on the Short List either (same message as LongListChecks).
-        $inactive = Person::withoutGlobalScopes()->where('association_id', $s->association_id)->where('is_active', false)
+        $events = $this->long->visible($s)[1];
+        $people = Person::withoutGlobalScopes()->where('association_id', $s->association_id)
             ->whereKey(collect([...array_values($athletes), ...array_values($officials)])->flatten()->map(fn ($id) => (int) $id)->unique()->all())
             ->get()->keyBy('id');
         $errors = [];
-        foreach (['athletes' => [$athletes, $allowedAthletes], 'officials' => [$officials, $allowedOfficials]] as $kind => [$picked, $allowed]) {
+        foreach (['athletes' => $athletes, 'officials' => $officials] as $kind => $picked) {
             foreach ($picked as $slot => $ids) {
-                if (array_diff(array_map('strval', (array) $ids), $allowed[(int) $slot] ?? [])) {
-                    $errors["$kind.$slot"] = self::NOT_ON_LONG_LIST;
-                } elseif ($p = collect((array) $ids)->map(fn ($id) => $inactive->get((int) $id))->filter()->first()) {
-                    $errors["$kind.$slot"] = "{$p->fullName()} is inactive.";
+                $ge = $kind === 'athletes' ? $events->get((int) $slot) : null;
+                $allowed = $kind === 'athletes' ? ($allowedAthletes[$ge?->game_sport_id] ?? []) : ($allowedOfficials[(int) $slot] ?? []);
+                foreach ((array) $ids as $id) {
+                    $p = $people->get((int) $id);
+                    // Someone deactivated after the Long List was submitted can't go on the Short List either (same message as LongListChecks).
+                    $msg = match (true) {
+                        $kind === 'athletes' && $ge === null => 'This event is not open to your association in this game.',
+                        $p === null || ! in_array((string) $id, $allowed, true) => self::NOT_ON_LONG_LIST,
+                        ! $p->is_active => "{$p->fullName()} is inactive.",
+                        $ge && ! LongListChecks::genderMatches($p->gender, $ge->event->gender) => "{$ge->event->name}: {$p->fullName()} ("
+                            .($p->gender?->label() ?? 'no gender').") cannot enter a {$ge->event->gender->label()} event.",
+                        default => null,
+                    };
+                    if ($msg) {
+                        $errors["$kind.$slot"] = $msg;
+                        break;
+                    }
                 }
             }
         }

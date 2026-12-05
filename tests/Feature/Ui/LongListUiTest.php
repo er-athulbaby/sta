@@ -139,7 +139,7 @@ it('labels events with their gender unless the name says it', function () {
 it('streams a preview of the Long List PDF after saving the draft', function () {
     livewire(Phase3Entry::class, ['game' => $this->game->id])
         ->call('addAthleteChip', $this->m60->id, (string) $this->ali->id)
-        ->call('previewPdf')->assertFileDownloaded('long-list-preview.pdf');
+        ->call('previewPdf')->assertFileDownloaded('long-list-judo-preview.pdf');
 
     expect(Entry::count())->toBe(1);
 });
@@ -165,7 +165,7 @@ it('previews a read-only Long List without saving', function () {
     $version = $s->fresh()->lock_version;
 
     livewire(Phase3Entry::class, ['game' => $this->game->id])
-        ->call('previewPdf')->assertFileDownloaded('long-list-preview.pdf');
+        ->call('previewPdf')->assertFileDownloaded('long-list-judo-preview.pdf');
 
     expect($s->fresh()->lock_version)->toBe($version)->and($s->fresh()->pdf_paths)->toBeNull();
 });

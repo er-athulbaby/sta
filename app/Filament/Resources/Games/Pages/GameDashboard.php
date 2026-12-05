@@ -9,6 +9,7 @@ use App\Exports\LiteralRow;
 use App\Filament\Resources\Games\GameResource;
 use App\Models\Association;
 use App\Models\GamePhase;
+use App\Models\GameSport;
 use App\Models\Submission;
 use App\Services\Phases\SubmissionWorkflow;
 use App\Support\GameProgress;
@@ -26,6 +27,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use OpenSpout\Writer\XLSX\Writer;
 use Spatie\Activitylog\Models\Activity;
@@ -171,10 +173,10 @@ class GameDashboard extends Page
 
     /**
      * A phase cell's "⋯" Actions menu, in order: View entry, View PDF, Edit as STA, Send remark, then (after a
-     * divider) Re-open / Extend deadline. Each item keeps the visibility rule its inline link had; the actions
-     * and methods it calls keep their own checks.
+     * divider) Re-open / Decline edit request / Extend deadline. Each item keeps the visibility rule its inline link had; the actions
+     * and methods it calls keep their own checks. An open edit request puts its reason first (a 'text' item).
      *
-     * @return list<array{label: string, href?: string, blank?: bool, click?: string, divider?: bool}>
+     * @return list<array{label: string, href?: string, blank?: bool, click?: string, divider?: bool, text?: bool}>
      */
     #[Unexposed]
     public function cellMenu(Association $a, GamePhase $p): array
@@ -206,9 +208,20 @@ class GameDashboard extends Page
                 $items[] = ['label' => 'Re-open', 'click' => "mountAction('reopen', {$args})", 'divider' => $divider];
                 $divider = false;
             }
+            if ($s?->edit_requested_at) {
+                $items[] = ['label' => 'Decline edit request', 'click' => "mountAction('declineEdit', {$args})", 'divider' => $divider];
+                $divider = false;
+            }
             if ($status !== 'submitted' && (! $closed || $reopened)) {
                 $items[] = ['label' => 'Extend deadline', 'click' => "mountAction('extend', {$args})", 'divider' => $divider];
             }
+        }
+        // An open edit request leads the menu: its reason as plain text, then the items after a divider.
+        if ($s?->edit_requested_at) {
+            if ($items !== []) {
+                $items[0]['divider'] = true;
+            }
+            array_unshift($items, ['label' => 'Edit requested: '.Str::limit($s->edit_request_reason, 300), 'text' => true]);
         }
 
         return $items;
@@ -324,9 +337,13 @@ class GameDashboard extends Page
     public static function pdfLinks(Submission $s): array
     {
         $disk = Storage::disk(config('filesystems.private'));
+        $paths = $s->pdf_paths ?? [];
+        // Per-sport PDFs (Entry by Event, Long List, Short List) are keyed by game_sport_id: "Long List — Judo".
+        $sports = GameSport::with('sport')->findMany(array_filter(array_keys($paths), 'is_int'))->keyBy('id');
 
-        return collect($s->pdf_paths ?? [])->map(fn ($path) => [
-            'name' => basename($path), 'url' => $disk->temporaryUrl($path, now()->addMinutes(5)),
+        return collect($paths)->map(fn ($path, $key) => [
+            'name' => ($gs = $sports->get($key)) ? GamePhase::NAMES[$s->phase].' — '.$gs->sport->name : basename($path),
+            'url' => $disk->temporaryUrl($path, now()->addMinutes(5)),
         ])->values()->all();
     }
 
@@ -408,6 +425,26 @@ class GameDashboard extends Page
             ->schema([DateTimePicker::make('deadline')->label('New deadline')->required()->seconds(false), TextInput::make('note')->maxLength(255)])
             ->action(fn (array $data, array $arguments) => $this->reopen(
                 $arguments['association'], $arguments['phase'], Carbon::parse($data['deadline'])->format('Y-m-d H:i'), $data['note'] ?? null));
+    }
+
+    /** "Decline edit request" in a phase cell: clears the association's open request and tells them why (bell + email). */
+    public function declineEditAction(): Action
+    {
+        return Action::make('declineEdit')
+            ->visible(fn () => $this->canManage())
+            ->modalHeading('Decline edit request')
+            ->schema([TextInput::make('note')->label('Note to the association')->required()->maxLength(255)])
+            ->modalSubmitActionLabel('Decline request')
+            ->action(function (array $data, array $arguments) {
+                abort_unless($this->canManage(), 403);
+                abort_unless($this->phases()->contains('phase', (int) ($arguments['phase'] ?? 0)), 404);
+                $a = $this->record->associations()->find($arguments['association'] ?? 0);
+                abort_unless($a, 404);
+                $this->guarded(function () use ($a, $arguments, $data) {
+                    app(SubmissionWorkflow::class)->declineEdit(Submission::for($this->record, $a, (int) $arguments['phase']), auth()->user(), trim($data['note']));
+                    Notification::make()->success()->title("Edit request declined · {$a->name} notified")->send();
+                });
+            });
     }
 
     /** "Remark" in a phase cell: the submission view's Add remark for that association × phase (submission created when missing). */

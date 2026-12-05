@@ -90,27 +90,47 @@ it('preloads nothing while the Long List is not submitted, and can later', funct
     expect(app(ShortListChecks::class)->preload($p4->fresh()))->toBeTrue()->and($p4->entries()->count())->toBe(4);
 });
 
-it('allows only people in their own Long List slot', function () {
+it('allows people on the Long List for the sport in any event of their gender, Long List event or not', function () {
     $p4 = Submission::for($this->game, $this->assoc, 4);
     app(ShortListChecks::class)->preload($p4);
     $checks = app(ShortListChecks::class);
+    $id = fn (Person $p) => (string) $p->id;
 
-    expect($checks->errors($p4, [$this->m60->id => [(string) $this->ali->id]], [$this->judo->id => [(string) $this->coach->id]]))->toBe([])
-        // Sara is on the Long List, but in Women -52kg, not Men -60kg.
-        ->and($checks->errors($p4, [$this->m60->id => [(string) $this->ali->id, (string) $this->sara->id]], []))
-        ->toBe(["athletes.{$this->m60->id}" => ShortListChecks::NOT_ON_LONG_LIST])
-        ->and($checks->errors($p4, [$this->mixed->id => [(string) $this->ali->id]], [$this->judo->id => [(string) $this->ali->id]]))
-        ->toBe(["athletes.{$this->mixed->id}" => ShortListChecks::NOT_ON_LONG_LIST, "officials.{$this->judo->id}" => ShortListChecks::NOT_ON_LONG_LIST]);
+    expect($checks->allowed($p4))->toBe([
+        [$this->judo->id => [$id($this->ali), $id($this->omar), $id($this->sara)]],
+        [$this->judo->id => [$id($this->coach)]],
+    ])
+        ->and($checks->errors($p4, [$this->m60->id => [$id($this->ali)]], [$this->judo->id => [$id($this->coach)]]))->toBe([])
+        // Ali and Sara were not in the mixed team on the Long List: a Short List event can be any event of the sport.
+        ->and($checks->errors($p4, [$this->mixed->id => [$id($this->ali), $id($this->sara)], $this->w52->id => [$id($this->sara)]], []))->toBe([])
+        // Sara is female: Men -60kg is refused; Ali is not a team official.
+        ->and($checks->errors($p4, [$this->m60->id => [$id($this->ali), $id($this->sara)]], [$this->judo->id => [$id($this->ali)]]))
+        ->toBe(["athletes.{$this->m60->id}" => 'Men -60kg: Sara Ali (Female) cannot enter a Male event.', "officials.{$this->judo->id}" => ShortListChecks::NOT_ON_LONG_LIST]);
 });
 
-it('loads only the saved entries that are still on the Long List, with every Long List slot present', function () {
+it('refuses an athlete not on the Long List and an event of a sport they are not on the Long List for', function () {
+    $p4 = Submission::for($this->game, $this->assoc, 4);
+    $karate = GameSport::factory()->create(['game_id' => $this->game->id,
+        'sport_id' => Sport::factory()->create(['association_id' => $this->assoc->id, 'name' => 'Karate'])->id]);
+    $kumite = GameEvent::factory()->create(['game_id' => $this->game->id, 'game_sport_id' => $karate->id,
+        'event_id' => Event::factory()->create(['sport_id' => $karate->sport_id, 'name' => 'Kumite', 'gender' => EventGender::Men])->id]);
+    $yusuf = Person::factory()->create(['association_id' => $this->assoc->id]);
+    $checks = app(ShortListChecks::class);
+
+    expect($checks->errors($p4, [$this->m60->id => [(string) $yusuf->id]], []))->toBe(["athletes.{$this->m60->id}" => ShortListChecks::NOT_ON_LONG_LIST])
+        ->and($checks->errors($p4, [$kumite->id => [(string) $this->ali->id]], []))->toBe(["athletes.{$kumite->id}" => ShortListChecks::NOT_ON_LONG_LIST])
+        ->and($checks->errors($p4, [999999 => [(string) $this->ali->id]], []))->toBe(['athletes.999999' => 'This event is not open to your association in this game.']);
+});
+
+it('loads only the saved entries of people still on the Long List for the sport, with every officials slot present', function () {
     $p4 = Submission::for($this->game, $this->assoc, 4);
     app(ShortListChecks::class)->preload($p4);
+    $p4->entries()->create(['person_id' => $this->ali->id, 'game_event_id' => $this->mixed->id, 'game_sport_id' => $this->judo->id]);
     $this->p3->entries()->where('person_id', $this->omar->id)->delete();
     $p4->entries()->where('person_id', $this->sara->id)->delete();
 
     expect(app(ShortListChecks::class)->selection($p4))->toBe([
-        [$this->m60->id => [(string) $this->ali->id], $this->w52->id => []],
+        [$this->m60->id => [(string) $this->ali->id], $this->mixed->id => [(string) $this->ali->id]],
         [$this->judo->id => [(string) $this->coach->id]],
     ]);
 });

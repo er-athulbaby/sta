@@ -8,7 +8,10 @@
 <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
     <div style="display: flex; flex-direction: column; gap: 6px">
         <span style="font-size: 13px; color: var(--sta-fg-muted, #475569)"><a href="{{ \App\Filament\Resources\Games\GameResource::getUrl() }}">Games</a> / {{ $this->record->name }}</span>
-        <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -0.01em">{{ $this->record->name }}</h1>
+        <div style="display: flex; align-items: center; gap: 12px">
+            <x-sta.game-logo :game="$this->record" />
+            <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -0.01em">{{ $this->record->name }}</h1>
+        </div>
         <span style="color: var(--sta-fg-muted, #475569)">{{ $this->getSubheading() }}</span>
     </div>
     <div style="display: flex; flex-wrap: wrap; gap: 12px">

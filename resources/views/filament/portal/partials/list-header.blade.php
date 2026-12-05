@@ -45,7 +45,11 @@
             <x-filament::actions :actions="$this->getCachedHeaderActions()" />
         @endunless
         @if ($preview)
-            <button type="button" wire:click="previewPdf" wire:loading.attr="disabled" wire:target="previewPdf" style="{{ $secondary }}">Preview PDF</button>
+            {{-- One PDF per sport: one button per sport when there are several. --}}
+            @php $previewSports = $this->visibleSports(); @endphp
+            @foreach ($previewSports->count() > 1 ? $previewSports : [null] as $gs)
+                <button type="button" wire:click="previewPdf({{ $gs?->id }})" wire:loading.attr="disabled" wire:target="previewPdf" style="{{ $secondary }}">Preview PDF{{ $gs ? ' · '.$gs->sport->name : '' }}</button>
+            @endforeach
         @endif
         @unless ($this->readOnlyReason)
             <button type="button" wire:click="save" style="{{ $secondary }}">{{ filament()->getCurrentPanel()?->getId() === 'admin' ? 'Save changes' : 'Save as draft' }}</button>

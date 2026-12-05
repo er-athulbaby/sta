@@ -123,7 +123,9 @@
                                                 @foreach ($menu as $group)
                                                     <x-filament::dropdown.list>
                                                         @foreach ($group as $item)
-                                                            @if (isset($item['href']))
+                                                            @if ($item['text'] ?? false)
+                                                                <p class="whitespace-pre-line" style="margin: 0; padding: 8px 12px; max-width: 280px; font-size: 13px; color: var(--sta-fg-muted, #475569)">{{ $item['label'] }}</p>
+                                                            @elseif (isset($item['href']))
                                                                 <x-filament::dropdown.list.item tag="a" :href="$item['href']" :target="($item['blank'] ?? false) ? '_blank' : null">{{ $item['label'] }}</x-filament::dropdown.list.item>
                                                             @else
                                                                 <x-filament::dropdown.list.item wire:click="{{ $item['click'] }}">{{ $item['label'] }}</x-filament::dropdown.list.item>
@@ -134,6 +136,9 @@
                                             </x-filament::dropdown>
                                         @endif
                                     </div>
+                                    @if ($s?->edit_requested_at)
+                                        <x-sta.pill status="warn" :title="$s->edit_request_reason" style="margin-bottom: 4px">Edit requested</x-sta.pill>
+                                    @endif
                                     @if ($note)
                                         <div style="font-size: 12px; line-height: 16px; padding-bottom: 4px; color: var(--sta-fg-muted, #475569); max-width: 160px">{{ $note }}</div>
                                     @endif

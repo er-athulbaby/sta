@@ -178,7 +178,7 @@ it('rejects a nationality that is not in the country list', function () {
 });
 
 it('rejects an official position outside the form list', function () {
-    $result = app(PeopleImporter::class)->import(xlsxWith([row(['type' => 'official', 'position' => 'Coach'])]), Association::factory()->create());
+    $result = app(PeopleImporter::class)->import(xlsxWith([row(['type' => 'official', 'position' => 'Mascot'])]), Association::factory()->create());
     expect($result->ok())->toBeFalse();
 });
 

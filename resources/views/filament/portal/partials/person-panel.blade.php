@@ -52,6 +52,7 @@
                             : $events->filter(fn ($e) => \App\Services\Phases\LongListChecks::genderMatches($p->gender, $e['ge']->event->gender))->map(fn ($e) => ['id' => $e['ge']->id, 'label' => $e['label']])->values();
                     @endphp
                     <li wire:key="pick-{{ $p->id }}" style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 10px; background: {{ $p->is_active ? 'var(--sta-bg-surface, #FFFFFF)' : 'var(--sta-bg-subtle, #F1F5F9)' }}; border: 1px solid var(--sta-bd-line, #E2E8F0)">
+                        <x-sta.person-avatar :name="$p->fullName()" :photo="$p->photo_path" />
                         <div style="display: flex; flex-direction: column; flex: 1; min-width: 0{{ $p->is_active ? '' : '; color: var(--sta-fg-muted, #475569)' }}">
                             <x-sta.person-link :person="$p" style="font-weight: 600" />
                             <span style="font-size: 12px; color: var(--sta-fg-muted, #475569)">{{ $p->code }} · {{ $isOfficial ? $p->function : $p->gender?->label().' · '.$p->dob?->format('Y') }}</span>
@@ -59,7 +60,7 @@
                         @if (! $p->is_active)
                             {{-- Inactive people can't go on any list (LongListChecks / ShortListChecks refuse them too). --}}
                             <span style="{{ $pill }}background: var(--sta-bg-subtle, #F1F5F9); color: var(--sta-fg-muted, #475569); border: 1px solid var(--sta-bd-line-strong, #CBD5E1)">Inactive</span>
-                        @else
+                        @elseif (! $isOfficial) {{-- team officials are never flagged Incomplete in the game phases (Person::entryMissingFields) --}}
                         <span style="{{ $pill }}{{ $complete ? 'background: var(--sta-bg-green-100, #DCFCE7); color: var(--sta-fg-green-800, #166534)' : 'background: var(--sta-bg-orange-100, #FFEDD5); color: var(--sta-fg-orange-800, #9A3412)' }}">{{ $complete ? 'Complete' : 'Incomplete' }}</span>
                         @endif
                         @if ($p->is_active)
@@ -183,7 +184,11 @@
                 @foreach ($files as [$prop, $what, $label, $accept])
                     @if ($this->{$prop})
                         <div style="{{ $fileRow }}" wire:key="file-{{ $prop }}">
+                            @if ($prop === 'newPersonPhoto' && $this->{$prop}->isPreviewable())
+                                <x-sta.person-avatar :name="$this->{$prop}->getClientOriginalName()" :src="$this->{$prop}->temporaryUrl()" />
+                            @else
                             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="stroke: var(--sta-fg-green-800, #166534)"><path d="m5 12 4 4 10-10"/></svg>
+                            @endif
                             <span style="color: var(--sta-fg-green-800, #166534); font-weight: 600; flex: 1; min-width: 0; overflow-wrap: anywhere">{{ $this->{$prop}->getClientOriginalName() }} · {{ \Illuminate\Support\Number::fileSize($this->{$prop}->getSize()) }}</span>
                             {{-- Canvas: an uploaded file row offers "View" (the file as chosen, before it is saved). --}}
                             <button type="button" wire:click="viewUpload('{{ $prop }}')" aria-label="View the {{ $what }}" style="min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--sta-fg-brand, #1F3A5F); font: 600 13px Inter, sans-serif; cursor: pointer">View</button>
@@ -217,7 +222,7 @@
                 </div>
             @endif
             @php $rest = $this->shortFormLeavesRest(); @endphp
-            @if ($missing || $rest)
+            @if (! $isOfficial && ($missing || $rest))
                 <div role="status" style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--sta-bg-orange-50, #FFF7ED); color: var(--sta-fg-orange-800, #9A3412); font-size: 13px">
                     <span style="display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--sta-bg-orange-100, #FFEDD5); font-weight: 700; font-size: 12px; flex-shrink: 0">Incomplete</span>
                     <span>{{ $missing ? \Illuminate\Support\Arr::join($missing, ', ', ' and ').' missing — you can still save as draft.' : 'You can still save as draft.' }}{{ $rest ? ' Complete the rest in the registry.' : '' }}</span>

@@ -43,11 +43,11 @@ beforeEach(function () {
     Entry::create(['submission_id' => $this->sub->id, 'person_id' => $this->coach->id, 'game_event_id' => null, 'game_sport_id' => $this->judo->id]);
 });
 
-it('stores the Long List PDF under the reference number', function () {
+it('stores the Long List PDF of each sport under the reference number', function () {
     (new GenerateLongListPdf($this->sub))->handle();
 
-    $path = $this->sub->fresh()->pdf_paths['long_list'];
-    expect($path)->toBe('submissions/BJF-G001-P3-R1/long-list.pdf')
+    $path = $this->sub->fresh()->pdf_paths[$this->judo->id];
+    expect($path)->toBe("submissions/BJF-G001-P3-R1/{$this->judo->id}-judo-long-list.pdf")
         ->and(substr(Storage::disk(config('filesystems.private'))->get($path), 0, 4))->toBe('%PDF');
 });
 
@@ -159,4 +159,34 @@ it('leaves out people of another association and entries in sports hidden by a P
 
     expect(collect($captured['athletes'])->pluck('name')->all())->toBe(['Ali Hasan'])
         ->and(json_encode($captured['athletes']).json_encode($captured['officials']))->not->toContain('Zed')->not->toContain('Hidden')->not->toContain('Kumite');
+});
+
+it('gives a two-sport association one Long List PDF per sport, each with only its athletes and team officials', function () {
+    $karate = GameSport::factory()->create(['game_id' => $this->game->id,
+        'sport_id' => Sport::factory()->create(['association_id' => $this->assoc->id, 'name' => 'Karate'])->id]);
+    $kumite = GameEvent::factory()->create(['game_id' => $this->game->id, 'game_sport_id' => $karate->id,
+        'event_id' => Event::factory()->create(['sport_id' => $karate->sport_id, 'name' => 'Kumite', 'gender' => EventGender::Men])->id]);
+    $omar = Person::factory()->create(['association_id' => $this->assoc->id, 'first_name' => 'Omar', 'last_name' => 'Saleh']);
+    $sensei = Person::factory()->official()->create(['association_id' => $this->assoc->id, 'first_name' => 'Sensei', 'last_name' => 'Taro']);
+    Entry::create(['submission_id' => $this->sub->id, 'person_id' => $omar->id, 'game_event_id' => $kumite->id, 'game_sport_id' => $karate->id]);
+    Entry::create(['submission_id' => $this->sub->id, 'person_id' => $sensei->id, 'game_event_id' => null, 'game_sport_id' => $karate->id]);
+    $captured = [];
+    view()->composer('pdf.long-list', function ($v) use (&$captured) {
+        $captured[$v->getData()['title']] = $v->getData();
+    });
+
+    (new GenerateLongListPdf($this->sub))->handle();
+
+    $paths = $this->sub->fresh()->pdf_paths;
+    expect($paths)->toBe([
+        $this->judo->id => "submissions/BJF-G001-P3-R1/{$this->judo->id}-judo-long-list.pdf",
+        $karate->id => "submissions/BJF-G001-P3-R1/{$karate->id}-karate-long-list.pdf",
+    ])
+        ->and(substr(Storage::disk(config('filesystems.private'))->get($paths[$karate->id]), 0, 4))->toBe('%PDF')
+        ->and(array_keys($captured))->toBe(['Long List — Judo', 'Long List — Karate'])
+        ->and(collect($captured['Long List — Judo']['athletes'])->pluck('name')->all())->toBe(['Ali Hasan'])
+        ->and(collect($captured['Long List — Judo']['officials'])->pluck('name')->all())->toBe(['Coach Karim'])
+        ->and(collect($captured['Long List — Karate']['athletes'])->map(fn ($r) => [$r['name'], $r['sport'], $r['events']])->all())->toBe([['Omar Saleh', 'Karate', 'Kumite']])
+        ->and(collect($captured['Long List — Karate']['officials'])->pluck('name')->all())->toBe(['Sensei Taro'])
+        ->and($captured['Long List — Karate']['summary'])->toBe(['male' => 1, 'female' => 0, 'officials' => 1]);
 });

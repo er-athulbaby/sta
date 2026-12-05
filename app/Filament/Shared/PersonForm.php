@@ -42,7 +42,7 @@ use WeakMap;
 
 final class PersonForm
 {
-    public const FUNCTIONS = ['Head of Delegation', 'Team Manager', 'Administrator', 'Head Coach', 'Assistant Coach', 'Goalkeeper Coach',
+    public const FUNCTIONS = ['Head of Delegation', 'Team Manager', 'Administrator', 'Head Coach', 'Coach', 'Assistant Coach', 'Goalkeeper Coach',
         'Fitness Coach', 'Performance Analyst', 'Team Doctor', 'Physiotherapist', 'Massage Therapist', 'Kit Manager', 'Media Officer',
         'Security Officer', 'Interpreter', 'Other'];
 

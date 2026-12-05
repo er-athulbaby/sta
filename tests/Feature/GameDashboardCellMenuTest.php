@@ -7,6 +7,8 @@ use App\Filament\Resources\Games\GameResource;
 use App\Filament\Resources\Games\Pages\GameDashboard;
 use App\Models\Association;
 use App\Models\Game;
+use App\Models\GameSport;
+use App\Models\Sport;
 use App\Models\Submission;
 use App\Models\User;
 use Illuminate\Support\Facades\Notification;
@@ -59,6 +61,15 @@ it('lists the menu items in order for a user who may do everything', function ()
 it('adds View PDF after View entry when the submitted entry has a PDF', function () {
     $this->done2->update(['pdf_paths' => ['entry_by_event' => 'submissions/DON-G001-P2-R1/entry-by-event.pdf']]);
     expect(cellMenuLabels(cellMenuDashboard($this->game), $this->done, 2))->toBe(['View entry', 'View PDF', 'Edit as STA', 'Send remark', 'Re-open']);
+});
+
+it('labels per-sport PDFs (keyed by game sport) with the phase and the sport', function () {
+    $sport = fn (string $name) => GameSport::factory()->create(['game_id' => $this->game->id,
+        'sport_id' => Sport::factory()->create(['association_id' => $this->done->id, 'name' => $name])->id]);
+    [$judo, $karate] = [$sport('Judo'), $sport('Karate')];
+    $this->done2->update(['phase' => 3, 'pdf_paths' => [$judo->id => 'a.pdf', $karate->id => 'b.pdf']]);
+
+    expect(array_column(GameDashboard::pdfLinks($this->done2->fresh()), 'name'))->toBe(['Long List — Judo', 'Long List — Karate']);
 });
 
 it('hides Edit as STA and Send remark without edit_submissions, and Re-open / Extend without manage_games', function () {

@@ -16,8 +16,19 @@
 @if ($readOnlyReason)
     <div class="sta-banner sta-banner-warn" role="status">{{ $readOnlyReason }}</div>
 @endif
+@include('filament.portal.partials.edit-request')
 
-@php $paths = $this->submission->pdf_paths ?? []; @endphp
-@if ($pdfKey && $this->submission->status === \App\Enums\SubmissionStatus::Submitted && isset($paths[$pdfKey]))
-    <div><a class="sta-btn" target="_blank" href="{{ \App\Filament\Shared\AttachmentActions::url($paths[$pdfKey]) }}">{{ $pdfLabel }}</a></div>
+@php
+    $paths = $this->submission->pdf_paths ?? [];
+    // One file under $pdfKey, or (Long List / Short List) one per sport keyed by game_sport_id, labelled with the sport.
+    $pdfLinks = ! $pdfKey || ! $paths ? [] : (isset($paths[$pdfKey]) ? [$pdfLabel => $paths[$pdfKey]]
+        : \App\Models\GameSport::with('sport')->findMany(array_filter(array_keys($paths), 'is_int'))
+            ->mapWithKeys(fn ($gs) => [$pdfLabel.' · '.$gs->sport->name => $paths[$gs->id]])->all());
+@endphp
+@if ($pdfKey && $this->submission->status === \App\Enums\SubmissionStatus::Submitted && $pdfLinks)
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        @foreach ($pdfLinks as $label => $path)
+            <a class="sta-btn" target="_blank" href="{{ \App\Filament\Shared\AttachmentActions::url($path) }}">{{ $label }}</a>
+        @endforeach
+    </div>
 @endif

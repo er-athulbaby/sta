@@ -16,12 +16,13 @@
                 ->implode('; ');
             // People of the Long List per sport (only those that still exist in this association) and the ticked ids.
             $ids = fn ($list) => array_values(array_filter(array_map('intval', (array) $list), fn ($id) => $people->has($id)));
+            $longEvents = $this->longListEvents();
             $sports = $this->visibleSports()->map(function ($gs) use ($slotAthletes, $slotOfficials, $ids) {
-                $events = $gs->gameEvents->filter(fn ($ge) => $ids($slotAthletes[$ge->id] ?? []) !== []);
+                $athleteIds = $ids($slotAthletes[$gs->id] ?? []);
                 $officialIds = $ids($slotOfficials[$gs->id] ?? []);
 
-                return $events->isEmpty() && $officialIds === [] ? null : ['gs' => $gs, 'events' => $events, 'officials' => $officialIds,
-                    'athletes' => $events->flatMap(fn ($ge) => $ids($slotAthletes[$ge->id]))->unique()->count(), 'ticked' => $this->tickedCounts($gs)];
+                return $athleteIds === [] && $officialIds === [] ? null : ['gs' => $gs, 'athletes' => $athleteIds, 'officials' => $officialIds,
+                    'ticked' => $this->tickedCounts($gs)];
             })->filter();
             $isOver = fn (int $v, $max) => $max !== null && $v > $max;
             // The pill uses ShortListChecks' over list (same counts as submit and the PDF), matched by game sport id.
@@ -32,30 +33,33 @@
 
         <div role="note" style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 12px; background: var(--sta-bg-surface, #FFFFFF); border: 1px solid var(--sta-bd-line, #E2E8F0); color: var(--sta-fg-strong, #334155)">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" style="stroke: var(--sta-fg-violet-800, #5B21B6)"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01"/><path d="M11 12h1v5h1"/></svg>
-            Everyone on your Long List is shown per sport. Move people to the Short List column by dragging a card or with Add → / ← Remove — the counts update as you go. Going over a maximum is allowed only with a justification.
+            Everyone on your Long List is shown per sport. Move people to the Short List column by dragging a card or with Add → / ← Remove — the counts update as you go. Athletes keep their Long List events; tick other events of the sport under Events to change them. Going over a maximum is allowed only with a justification.
         </div>
 
         <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
-            {{-- Two columns per sport: the Long List people not picked, and the Short List. One card per Short List slot (athletes per
-                 event, so an athlete in two events has two cards; team officials per sport). Drag a card across, or use its button. --}}
+            {{-- Two columns per sport: the Long List people not picked, and the Short List. One card per person per sport (an athlete's
+                 events are chosen on their Short List card). Drag a card across, or use its button. --}}
             <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
                 @foreach ($sports as $s)
                     @php
                         $gs = $s['gs']; $t = $s['ticked'];
                         $tickedOfficials = array_map('intval', (array) ($officials[$gs->id] ?? []));
+                        // One card per athlete per sport: Long List events in the left column, the chosen Short List events on the right.
+                        $inEvents = fn ($list, $id) => $gs->gameEvents->filter(fn ($ge) => in_array($id, array_map('intval', (array) ($list[$ge->id] ?? [])), true));
+                        $label = fn ($events) => $events->map(fn ($ge) => \App\Support\Sta::eventLabel($ge->event))->implode(', ');
                         $groups = [
                             ['key' => 'a', 'kind' => 'athletes', 'title' => 'Athletes',
-                                'entries' => $s['events']->flatMap(function ($ge) use ($athletes, $slotAthletes, $ids, $people) {
-                                    $ticked = array_map('intval', (array) ($athletes[$ge->id] ?? []));
+                                'entries' => collect($s['athletes'])->map(function ($id) use ($athletes, $longEvents, $inEvents, $label, $people, $gs) {
+                                    $chosen = $inEvents($athletes, $id);
 
-                                    return collect($ids($slotAthletes[$ge->id]))->map(fn ($id) => ['p' => $people[$id], 'id' => $id, 'slot' => $ge->id,
-                                        'on' => in_array($id, $ticked, true), 'detail' => \App\Support\Sta::eventLabel($ge->event)]);
+                                    return ['p' => $people[$id], 'id' => $id, 'slot' => $gs->id, 'on' => $chosen->isNotEmpty(), 'events' => $chosen->pluck('id')->all(),
+                                        'detail' => $label($chosen->isNotEmpty() ? $chosen : $inEvents($longEvents, $id))];
                                 })],
                             ['key' => 'o', 'kind' => 'officials', 'title' => 'Team officials',
                                 'entries' => collect($s['officials'])->map(fn ($id) => ['p' => $people[$id], 'id' => $id, 'slot' => $gs->id,
                                     'on' => in_array($id, $tickedOfficials, true), 'detail' => $fns[$gs->id][$id] ?? $people[$id]->function])],
                         ];
-                        $errorKeys = [...$s['events']->map(fn ($ge) => 'athletes.'.$ge->id)->values()->all(), 'officials.'.$gs->id];
+                        $errorKeys = [...$gs->gameEvents->map(fn ($ge) => 'athletes.'.$ge->id)->values()->all(), 'officials.'.$gs->id];
                         $meters = [['Men', $t['male'], $gs->p4_max_men], ['Women', $t['female'], $gs->p4_max_women], ['Team officials', $t['officials'], $gs->p4_max_officials]];
                     @endphp
                     <section aria-labelledby="sport-title-{{ $gs->id }}" wire:key="sport-{{ $gs->id }}" style="background: var(--sta-bg-surface, #FFFFFF); border: 1px solid var(--sta-bd-line, #E2E8F0); border-radius: 14px"
@@ -63,7 +67,7 @@
                         <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--sta-bd-line, #E2E8F0)">
                             <div style="display: flex; flex-direction: column; gap: 2px">
                                 <h2 id="sport-title-{{ $gs->id }}" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">{{ $gs->sport->name }}</h2>
-                                <span style="font-size: 13px; color: var(--sta-fg-muted, #475569)">Long List: {{ $s['athletes'] }} {{ Str::plural('athlete', $s['athletes']) }}, {{ count($s['officials']) }} {{ Str::plural('team official', count($s['officials'])) }} · <strong style="color: var(--sta-fg-text, #0F172A)">Short List: {{ $t['male'] }} male, {{ $t['female'] }} female, {{ $t['officials'] }} team officials</strong></span>
+                                <span style="font-size: 13px; color: var(--sta-fg-muted, #475569)">Long List: {{ count($s['athletes']) }} {{ Str::plural('athlete', count($s['athletes'])) }}, {{ count($s['officials']) }} {{ Str::plural('team official', count($s['officials'])) }} · <strong style="color: var(--sta-fg-text, #0F172A)">Short List: {{ $t['male'] }} male, {{ $t['female'] }} female, {{ $t['officials'] }} team officials</strong></span>
                             </div>
                             <span style="{{ $pill }}{{ $sportOver($s) ? 'background: var(--sta-bg-orange-100, #FFEDD5); color: var(--sta-fg-orange-800, #9A3412)' : 'background: var(--sta-bg-green-100, #DCFCE7); color: var(--sta-fg-green-800, #166534)' }}">{{ $sportOver($s) ? 'Over a maximum' : 'Within maximums' }}</span>
                         </div>
@@ -107,6 +111,17 @@
                                                     <x-sta.person-link :person="$p" style="font-weight: 600; color: var(--sta-fg-text, #0F172A)" />
                                                     <span style="font-size: 12px; color: var(--sta-fg-muted, #475569)">{{ $p->code }}@if ($p->gender) · {{ $p->gender->label() }}@endif</span>
                                                     @if (filled($e['detail']))<span style="font-size: 12px; font-weight: 600; color: var(--sta-fg-brand, #1F3A5F)">{{ $e['detail'] }}</span>@endif
+                                                    @if ($onList && $g['kind'] === 'athletes' && ! $readOnlyReason)
+                                                        {{-- Final events: any of the sport's events open to the athlete's gender, not only the Long List ones. --}}
+                                                        <span role="group" aria-label="Events for {{ $p->fullName() }}" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px">
+                                                            <span style="font-size: 12px; font-weight: 700; color: var(--sta-fg-muted, #475569)">Events</span>
+                                                            @foreach ($gs->gameEvents->filter(fn ($ge) => in_array($ge->id, $e['events'], true) || \App\Services\Phases\LongListChecks::genderMatches($p->gender, $ge->event->gender)) as $ge)
+                                                                @php $checked = in_array($ge->id, $e['events'], true); @endphp
+                                                                <button type="button" role="checkbox" aria-checked="{{ $checked ? 'true' : 'false' }}" wire:click="toggleShortListEvent({{ $ge->id }}, {{ $e['id'] }})"
+                                                                    style="display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border-radius: 999px; font: 600 12px Inter, sans-serif; cursor: pointer; {{ $checked ? 'background: var(--sta-bg-violet-700, #6D28D9); color: var(--sta-fg-on-brand, #FFFFFF); border: 1px solid var(--sta-bd-violet-700, #6D28D9)' : 'background: var(--sta-bg-surface, #FFFFFF); color: var(--sta-fg-strong, #334155); border: 1px solid var(--sta-bd-line-strong, #CBD5E1)' }}"><span aria-hidden="true">{{ $checked ? '✓' : '+' }}</span>{{ \App\Support\Sta::eventLabel($ge->event) }}</button>
+                                                            @endforeach
+                                                        </span>
+                                                    @endif
                                                 </span>
                                                 @unless ($p->is_active)<span style="font-size: 12px; font-weight: 700; color: var(--sta-fg-red-700, #B91C1C)">Inactive</span>@endunless
                                                 @if ($movable)

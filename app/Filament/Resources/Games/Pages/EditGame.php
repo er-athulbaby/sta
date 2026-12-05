@@ -12,6 +12,8 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 
@@ -52,9 +54,30 @@ class EditGame extends Page
         $this->picked = $g->gameSports()->pluck('sport_id')->map(fn ($id) => (int) $id)->all();
     }
 
+    protected const LOGO_RULES = ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'];
+
+    /** Checks the logo as soon as it is chosen: a file that is not a JPG/PNG image is dropped with the error instead of reaching the preview. */
+    public function updatedLogo(): void
+    {
+        $validator = Validator::make(['logo' => $this->logo], ['logo' => self::LOGO_RULES]);
+        if ($validator->fails()) {
+            $this->logo = null;
+
+            throw new ValidationException($validator);
+        }
+    }
+
+    /**
+     * The chosen (not yet saved) logo is previewed as a data URI from the temporary file (at most 2 MB): Livewire's
+     * temporaryUrl() needs its signed preview-file route, which can fail behind the web server, and throws for a non-image.
+     */
     public function logoUrl(): ?string
     {
-        return $this->logo ? $this->logo->temporaryUrl() : ($this->record->logo_path ? AttachmentActions::url($this->record->logo_path) : null);
+        if ($this->logo) {
+            return 'data:'.$this->logo->getMimeType().';base64,'.base64_encode((string) $this->logo->get());
+        }
+
+        return $this->record->logo_path ? AttachmentActions::url($this->record->logo_path) : null;
     }
 
     /** @return Collection<int, Association> active (or already invited) associations with their active sports */
@@ -104,7 +127,7 @@ class EditGame extends Page
             'name' => ['required', 'string', 'max:200'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
-            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+            'logo' => self::LOGO_RULES,
         ]);
         $game = $this->record;
         // Public state can be set from the browser: keep only active associations (or ones already invited).

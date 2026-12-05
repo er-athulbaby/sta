@@ -18,6 +18,7 @@ use App\Services\Phases\StaleSubmission;
 use App\Services\Phases\SubmissionWorkflow;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Contracts\View\View;
@@ -97,9 +98,10 @@ trait HandlesSubmission
 
     /**
      * Canvas "Preview PDF" (portal phases 3 and 4 only): saves the draft first while editable, then streams the PDF a submit
-     * would produce. Never on STA pages: their save() bumps the version and regenerates the stored PDFs.
+     * would produce for one sport (the first when none is given). Never on STA pages: their save() bumps the version and
+     * regenerates the stored PDFs.
      */
-    public function previewPdf(): ?StreamedResponse
+    public function previewPdf(?int $gameSportId = null): ?StreamedResponse
     {
         if (filament()->getId() !== 'portal') {
             return null;
@@ -116,11 +118,12 @@ trait HandlesSubmission
                 return null; // save() halted or failed validation; its notification or errors are on screen
             }
         }
-        $pdf = $job->output();
+        $gs = $this->visibleSports()->firstWhere('id', $gameSportId) ?? $this->visibleSports()->first();
+        $pdf = $job->output($gs?->id);
 
         return response()->streamDownload(function () use ($pdf) {
             echo $pdf;
-        }, Str::slug(GamePhase::NAMES[$this->submission->phase]).'-preview.pdf', ['Content-Type' => 'application/pdf']);
+        }, Str::slug(GamePhase::NAMES[$this->submission->phase].' '.$gs?->sport->name).'-preview.pdf', ['Content-Type' => 'application/pdf']);
     }
 
     protected function phaseHeadingTitle(): string
@@ -199,6 +202,32 @@ trait HandlesSubmission
         return Action::make('approve')->label('Approve and submit to STA')->requiresConfirmation()->color('success')
             ->visible(fn () => auth()->user()->role === Role::AssocAdmin && $this->submission->status === SubmissionStatus::AwaitingAssocAdmin)
             ->action(fn () => $this->runWorkflow(fn () => app(SubmissionWorkflow::class)->approve($this->submission->fresh(), auth()->user())));
+    }
+
+    /** Portal "Request to edit" on a submitted entry (admin or editor): STA grants it by re-opening, or declines it. Rendered by phase-top. */
+    public function requestEditAction(): Action
+    {
+        $allowed = fn () => filament()->getId() === 'portal' && $this->submission->status === SubmissionStatus::Submitted
+            && $this->submission->edit_requested_at === null && auth()->user()->association_id === $this->submission->association_id;
+
+        return Action::make('requestEdit')->label('Request to edit')->color('gray')
+            ->visible($allowed)
+            ->modalHeading('Request to edit this entry')
+            ->modalDescription('STA is notified. If they agree, they re-open the entry for you.')
+            ->schema([Textarea::make('reason')->label('Reason')->required()->rows(4)->maxLength(1000)])
+            ->modalSubmitActionLabel('Send request')
+            ->action(function (array $data) use ($allowed) {
+                abort_unless($allowed(), 403);
+                try {
+                    $this->submission = app(SubmissionWorkflow::class)->requestEdit($this->submission->fresh(), auth()->user(), trim($data['reason']));
+                } catch (ValidationException $e) {
+                    Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->send();
+
+                    return;
+                }
+                $this->refreshLoadedAt();
+                Notification::make()->success()->title('Edit request sent to STA')->send();
+            });
     }
 
     protected function returnAction(): Action

@@ -110,13 +110,18 @@ trait AddsToLongList
         $registry = array_filter(PersonForm::shortFormRules($p->type, 'adding.', 'adding', $p),
             fn ($key) => in_array($key, ['adding.passport_no', 'adding.passport_expiry', 'addingPassportScan'], true) || str_starts_with($key, 'adding.sizes.'),
             ARRAY_FILTER_USE_KEY);
+        // Team officials go on the list even with incomplete details: no passport needed, and the "latest one" tick only with one.
+        $passportGiven = filled($this->adding['passport_no'] ?? null) || filled($p->passport_scan_path) || $this->addingPassportScan;
+        if ($official) {
+            $registry = array_map(fn ($rules) => array_map(fn ($r) => $r === 'required' ? 'nullable' : $r, $rules), $registry);
+        }
         $this->validate([
             ...($official
                 ? ['adding.target' => ['required', Rule::in($allowed = $this->addTargets($p)->pluck('id')->map(fn ($id) => (string) $id)->all())]]
                 : ['adding.events' => ['required', 'array', 'min:1'], 'adding.events.*' => [Rule::in($this->addTargets($p)->pluck('id')->map(fn ($id) => (string) $id)->all())]]),
             'adding.function' => $official ? ['required', Rule::in(PersonForm::FUNCTIONS)] : [],
             ...$registry,
-            'adding.confirmed' => ['accepted'],
+            'adding.confirmed' => $official && ! $passportGiven ? [] : ['accepted'],
         ], [
             'adding.target.required' => $official ? 'Choose the sport.' : 'Choose the event.',
             'adding.target.in' => 'Choose the sport.',
@@ -131,7 +136,7 @@ trait AddsToLongList
         $scan = $this->addingPassportScan?->store('scans', ['disk' => config('filesystems.private'), 'visibility' => 'private']) ?: null;
         try {
             DB::transaction(function () use ($p, $scan) {
-                $p->fill(['passport_no' => $this->adding['passport_no'], 'passport_expiry' => $this->adding['passport_expiry'],
+                $p->fill(['passport_no' => $this->adding['passport_no'] ?: null, 'passport_expiry' => $this->adding['passport_expiry'] ?: null,
                     ...($scan ? ['passport_scan_path' => $scan] : [])])->save();
                 $p->syncSizes(Arr::wrap($this->adding['sizes'] ?? []));
             });
@@ -146,7 +151,7 @@ trait AddsToLongList
         $meta = fn (?int $eventId, int $gameSportId) => $this->entryMeta[$p->id.'-'.($eventId ?? 0).'-'.$gameSportId] = [
             'person_id' => $p->id, 'game_event_id' => $eventId, 'game_sport_id' => $gameSportId,
             'values' => ['function' => $official ? $this->adding['function'] : null,
-                'passport_confirmed_at' => now()->toDateTimeString(), 'passport_confirmed_by' => auth()->id()],
+                ...($this->adding['confirmed'] ? ['passport_confirmed_at' => now()->toDateTimeString(), 'passport_confirmed_by' => auth()->id()] : [])],
         ];
         if ($official) {
             $this->addOfficialChip($target = (int) $this->adding['target'], $p->id);

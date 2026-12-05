@@ -62,6 +62,10 @@ class GenerateEntryByEventPdfs implements ShouldQueue
             return null;
         }
 
-        return 'data:'.$disk->mimeType($path).';base64,'.base64_encode($disk->get($path));
+        // The type comes from the bytes: a disk's stored content type (S3) can be missing or generic, and dompdf only draws images.
+        $bytes = $disk->get($path);
+        $mime = finfo_buffer(finfo_open(FILEINFO_MIME_TYPE), $bytes);
+
+        return str_starts_with((string) $mime, 'image/') ? 'data:'.$mime.';base64,'.base64_encode($bytes) : null;
     }
 }

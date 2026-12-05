@@ -5,6 +5,7 @@ use App\Enums\PhaseStatus;
 use App\Enums\SubmissionStatus;
 use App\Filament\Portal\Pages\Phase1Entry;
 use App\Filament\Portal\Pages\Phase2Entry;
+use App\Filament\Shared\PersonForm;
 use App\Jobs\GenerateEntryByEventPdfs;
 use App\Models\Association;
 use App\Models\Event;
@@ -209,4 +210,14 @@ it('limits the expected achievement to 500 characters', function () {
         ->set("totals.{$this->judo->id}.expected_achievement", str_repeat('a', 501))->call('save')
         ->assertHasErrors(["totals.{$this->judo->id}.expected_achievement"]);
     expect(Phase2SportTotal::count())->toBe(0);
+});
+
+it('shows the maximum allowed entries in red (event and participant limits)', function () {
+    livewire(Phase2Entry::class, ['game' => $this->game->id])
+        ->assertSeeHtml('<span class="sta-max">Up to 1 athlete</span>')
+        ->assertSeeHtml('<span class="sta-max">Max 2</span>');
+});
+
+it('offers Coach as a team official position', function () {
+    expect(PersonForm::FUNCTIONS)->toContain('Coach', 'Head Coach');
 });

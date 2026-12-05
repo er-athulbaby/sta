@@ -19,7 +19,8 @@
         <div role="dialog" aria-modal="true" aria-labelledby="add-title"
             style="width: 560px; max-width: 100%; max-height: calc(100vh - 32px); box-sizing: border-box; overflow-y: auto; background: var(--sta-bg-surface, #FFFFFF); border-radius: 14px; box-shadow: 0 24px 48px rgba(15,36,64,0.25); display: flex; flex-direction: column">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 20px 24px; border-bottom: 1px solid var(--sta-bd-line, #E2E8F0)">
-                <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+                <x-sta.person-avatar :name="$ap->fullName()" :photo="$ap->photo_path" size="lg" />
+                <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1">
                     <h2 id="add-title" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700">{{ $listed ? 'Events of '.$ap->fullName().' in ' : 'Add '.$ap->fullName().' to ' }}{{ $this->gameModel->name }}</h2>
                     <span style="font-size: 13px; color: var(--sta-fg-muted, #475569)">{{ $ap->code }} · {{ $isOfficial ? 'Team official'.(filled($ap->function) ? ' · '.$ap->function : '') : 'Athlete · '.$ap->gender?->label() }}</span>
                 </div>
@@ -73,7 +74,7 @@
                         </label>
                     </div>
                     <div style="font-size: 13px">
-                        @if ($ap->passport_scan_path)<x-sta.passport-links :person="$ap" label="Current passport scan" />@else<span style="color: var(--sta-fg-orange-800, #9A3412); font-weight: 600">No passport scan in the registry</span>@endif
+                        @if ($ap->passport_scan_path)<x-sta.passport-links :person="$ap" label="Current passport scan" />@else<span style="{{ $isOfficial ? 'color: var(--sta-fg-muted, #475569)' : 'color: var(--sta-fg-orange-800, #9A3412); font-weight: 600' }}">No passport scan in the registry</span>@endif
                     </div>
                     @if ($addingPassportScan)
                         <div wire:key="add-scan-file" style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-radius: 10px; background: var(--sta-bg-green-50, #F0FDF4); box-shadow: inset 0 0 0 1px var(--sta-bd-green-200, #BBF7D0); font-size: 13px">

@@ -158,7 +158,7 @@ final class LongListChecks
         return $chosen ? implode(', ', $chosen) : $p->function;
     }
 
-    /** Hard errors of the saved list plus incomplete people (spec 13): blocks submit and approve. @return list<string> */
+    /** Hard errors of the saved list plus incomplete athletes (spec 13; team officials never block): blocks submit and approve. @return list<string> */
     public function submitErrors(Submission $s): array
     {
         [$athletes, $officials] = $this->selection($s);
@@ -166,7 +166,7 @@ final class LongListChecks
         $people = Person::withoutGlobalScopes()->with('fieldValues')->where('association_id', $s->association_id)
             ->whereIn('id', collect([...$athletes, ...$officials])->flatten()->unique())->orderBy('last_name')->orderBy('first_name')->get();
         foreach ($people as $p) {
-            if ($missing = $p->missingFields()) {
+            if ($missing = $p->entryMissingFields()) {
                 $errors[] = "{$p->fullName()} is incomplete: ".implode(', ', $missing).'.';
             }
         }
@@ -207,7 +207,8 @@ final class LongListChecks
         if ($p->cpr_expiry && $p->cpr_expiry->lt($game->end_date)) {
             $w[] = 'CPR expires before the games end ('.Sta::date($p->cpr_expiry).').';
         }
-        if (blank($p->passport_scan_path)) {
+        // A missing scan is incomplete information, which never flags a team official in the game phases (entryMissingFields).
+        if (blank($p->passport_scan_path) && $p->type !== PersonType::Official) {
             $w[] = 'Passport scan missing.';
         }
         // CPR is optional for everyone: a missing CPR scan is not a warning.
@@ -273,7 +274,7 @@ final class LongListChecks
                     .(($f = self::officialFunction($functions, $p, $gs->id)) ? ' · '.$f : ''), $officialSports[$p->id] ?? [])],
                 'function' => $p->type === PersonType::Official ? self::officialFunction($functions, $p) : null,
                 'age' => $p->age($game->start_date),
-                'missing' => $p->missingFields(),
+                'missing' => $p->entryMissingFields(),
                 'warnings' => $this->warnings($game, $p, $sportsOf[$p->id] ?? []),
                 'detail' => $details->get($p->id),
                 'on_list' => in_array($p->id, $saved, true),

@@ -13,6 +13,7 @@ use App\Models\Phase2SportTotal;
 use App\Models\Submission;
 use App\Models\User;
 use App\Notifications\DeadlineChanged;
+use App\Notifications\EditRequest;
 use App\Notifications\SubmissionAwaitingApproval;
 use App\Notifications\SubmissionReceived;
 use App\Notifications\SubmissionReturned;
@@ -90,8 +91,41 @@ final class SubmissionWorkflow
             $this->fail('Give a new deadline in the future to re-open this entry.');
         }
         $this->change($s, ['status' => SubmissionStatus::Draft, 'deadline_override' => $newDeadline ?? $s->deadline_override ?? ($closed ? $effective : null),
-            'deadline_change' => 'reopened', 'deadline_note' => filled($note) ? $note : null]);
+            'deadline_change' => 'reopened', 'deadline_note' => filled($note) ? $note : null, ...self::NO_EDIT_REQUEST]);
         $this->notifyDeadline($s, new DeadlineChanged($s, reopened: true));
+
+        return $s;
+    }
+
+    /** Clears an open "Request to edit": re-opening grants it, declining refuses it. */
+    private const NO_EDIT_REQUEST = ['edit_requested_at' => null, 'edit_requested_by' => null, 'edit_request_reason' => null];
+
+    /** An association admin or editor asks STA to re-open a submitted entry; one open request at a time. */
+    public function requestEdit(Submission $s, User $by, string $reason): Submission
+    {
+        $this->ownAssociation($s, $by);
+        if ($s->status !== SubmissionStatus::Submitted) {
+            $this->fail('Only a submitted entry can be asked to re-open.');
+        }
+        if ($s->edit_requested_at !== null) {
+            $this->fail('An edit request is already waiting for STA.');
+        }
+        $this->change($s, ['edit_requested_at' => now(), 'edit_requested_by' => $by->id, 'edit_request_reason' => $reason]);
+        Notification::send(Recipients::sta(), new EditRequest($s, $reason));
+
+        return $s;
+    }
+
+    /** STA refuses the open edit request; the association hears why. */
+    public function declineEdit(Submission $s, User $by, string $note): Submission
+    {
+        if ($s->edit_requested_at === null) {
+            $this->fail('There is no open edit request.');
+        }
+        $this->change($s, self::NO_EDIT_REQUEST);
+        activity('submission-'.$s->id)->performedOn($s)->causedBy($by)->event('edit request declined')
+            ->withProperties(['attributes' => ['decline_note' => $note]])->log('edit request declined');
+        Notification::send(Recipients::association($s->association), new EditRequest($s, $note, declined: true));
 
         return $s;
     }

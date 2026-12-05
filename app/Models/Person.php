@@ -374,6 +374,15 @@ class Person extends Model
             ->all();
     }
 
+    /**
+     * missingFields() as the game phases (Long List, Short List) see it: team officials are never flagged or held back for
+     * missing details there; the registry still shows theirs. @return array<int, string>
+     */
+    public function entryMissingFields(): array
+    {
+        return $this->type === PersonType::Official ? [] : $this->missingFields();
+    }
+
     public function isComplete(): bool
     {
         return $this->missingFields() === [];

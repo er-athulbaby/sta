@@ -24,6 +24,14 @@
         </dl>
     </x-sta.card>
 
+    @if ($s->edit_requested_at)
+        <div class="sta-banner sta-banner-warn" role="status">
+            <strong>Edit requested on {{ \App\Support\Sta::dateTime($s->edit_requested_at) }}{{ ($by = \App\Models\User::withoutGlobalScopes()->find($s->edit_requested_by)) ? ' by '.$by->name : '' }}</strong>
+            <span class="whitespace-pre-line" style="flex-basis: 100%">{{ $s->edit_request_reason }}</span>
+            <span style="flex-basis: 100%; font-size: 13px">Re-open or decline it from the game dashboard (the association's phase cell).</span>
+        </div>
+    @endif
+
     @if ($warnings = $this->shortListWarnings())
         <div class="sta-banner sta-banner-warn" role="status">
             <strong>Short List needs attention</strong>

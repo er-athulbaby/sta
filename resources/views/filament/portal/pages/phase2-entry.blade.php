@@ -44,10 +44,12 @@
                         <label style="display: flex; align-items: center; gap: 10px; font-weight: 600">{{ $label }}
                             <input id="totals-{{ $gs->id }}-{{ $field }}" type="number" min="0" max="999" style="width: 88px; {{ $numInput }}"
                                 wire:model.live.debounce.400ms="totals.{{ $gs->id }}.{{ $field }}" @disabled($readOnlyReason)>
+                            @php $limit = $field === 'male' ? $gs->p2_max_men : $gs->p2_max_women; @endphp
+                            @if ($limit !== null)<span class="sta-max">Max {{ $limit }}</span>@endif
                         </label>
                         @if ($m = $msg("totals.{$gs->id}.{$field}"))<p class="sta-error">{{ $m }}</p>@endif
                     @endforeach
-                    <span style="font-size: 13px; color: var(--sta-fg-strong, #334155)">Total <strong>{{ $pm + $pf }}</strong></span>
+                    <span style="font-size: 13px; color: var(--sta-fg-strong, #334155)">Total <strong>{{ $pm + $pf }}</strong>@if ($gs->p2_max_total !== null) <span class="sta-max">· Max {{ $gs->p2_max_total }}</span>@endif</span>
                 </fieldset>
 
                 <div style="overflow-x: auto; position: relative">
@@ -70,7 +72,7 @@
                                 <tr style="border-top: 1px solid var(--sta-bd-row, #EEF2F6)" wire:key="event-{{ $ge->id }}">
                                     <th scope="row" style="padding: 8px 20px; text-align: left; font-weight: 500">
                                         <span style="display: flex; flex-direction: column; gap: 2px"><span>{{ $ge->event->name }}</span>
-                                            @if ($max !== null)<span style="font-size: 12px; font-weight: 600; color: var(--sta-fg-teal-800, #115E59)">Up to {{ $max }} {{ \Illuminate\Support\Str::plural('athlete', $max) }}</span>@endif
+                                            @if ($max !== null)<span class="sta-max">Up to {{ $max }} {{ \Illuminate\Support\Str::plural('athlete', $max) }}</span>@endif
                                         </span>
                                     </th>
                                     @foreach ($g === $mixedEv ? ['mixed'] : [$maleEv, $femaleEv] as $i => $col)

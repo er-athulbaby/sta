@@ -60,9 +60,12 @@
                     @endphp
                     <a href="{{ GameResource::getUrl('dashboard', ['record' => $game]) }}" wire:key="game-card-{{ $game->id }}" style="background: var(--sta-bg-surface, #FFFFFF); border: 1px solid {{ $loop->first ? 'var(--sta-bd-brand, #1F3A5F); box-shadow: 0 0 0 3px var(--sta-bd-focus, #DCE6F2)' : 'var(--sta-bd-line, #E2E8F0)' }}; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; text-decoration: none; color: var(--sta-fg-text, #0F172A)">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">
-                            <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
-                                <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px">{{ $game->name }}</span>
-                                <span style="font-size: 13px; color: var(--sta-fg-muted, #475569)">{{ $meta }}</span>
+                            <div style="display: flex; align-items: center; gap: 12px; min-width: 0">
+                                <x-sta.game-logo :game="$game" />
+                                <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+                                    <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px">{{ $game->name }}</span>
+                                    <span style="font-size: 13px; color: var(--sta-fg-muted, #475569)">{{ $meta }}</span>
+                                </div>
                             </div>
                             @if ($phase)
                                 {{-- Every open phase (several may be open, M6); the latest one leads the card. --}}

@@ -77,7 +77,7 @@ it('shows only the green status within the maximums, and a saved justification s
 
 it('streams a preview of the Short List PDF', function () {
     livewire(Phase4Entry::class, ['game' => $this->game->id])
-        ->call('previewPdf')->assertFileDownloaded('short-list-preview.pdf');
+        ->call('previewPdf')->assertFileDownloaded('short-list-judo-preview.pdf');
 });
 
 it('draws the ShortList canvas sections in order', function () {
@@ -129,7 +129,7 @@ it('keeps a read-only Short List: two columns without drag or buttons, and a sav
     livewire(Phase4Entry::class, ['game' => $this->game->id])
         ->assertSeeHtml('data-column="long"')->assertSeeHtml('data-column="short"')->assertSee('Ali Hasan')
         ->assertDontSeeHtml('draggable="true"')->assertDontSeeHtml('x-on:drop')->assertDontSeeHtml('wire:click="removeFromShortList')->assertDontSeeHtml('wire:click="addToShortList')
-        ->call('removeFromShortList', 'athletes', $this->m60->id, $this->ali->id)->assertSet("athletes.{$this->m60->id}", fn ($ids) => count($ids) === 2)
+        ->call('removeFromShortList', 'athletes', $this->judo->id, $this->ali->id)->assertSet("athletes.{$this->m60->id}", fn ($ids) => count($ids) === 2)
         ->set("athletes.{$this->m60->id}", [])->set('justification', 'Changed')->call('save');
 
     expect($p4->entries()->count())->toBe(3)->and($p4->fresh()->justification)->toBeNull();
@@ -139,25 +139,25 @@ it('shows the Long List and the Short List as two columns of draggable cards wit
     $this->coach->update(['function' => 'Head Coach']);
 
     livewire(Phase4Entry::class, ['game' => $this->game->id])
-        ->call('removeFromShortList', 'athletes', $this->m60->id, $this->ali->id)
+        ->call('removeFromShortList', 'athletes', $this->judo->id, $this->ali->id)
         ->assertSeeHtmlInOrder(['data-column="long"', 'Long List — not selected (1)', 'Athletes', 'Ali Hasan', 'Men -60kg', 'Add →',
             'data-column="short"', 'Short List (2)', 'Men 1 / 1', 'Team officials 1 / 2', 'Omar Saleh', '← Remove', 'Team officials', 'Coach Karim', 'Head Coach', '← Remove'])
         ->assertSeeHtml('draggable="true"')->assertSeeHtml("x-on:drop.prevent=\"drop(\$event, 'addToShortList')\"")
-        ->assertSeeHtml("wire:click=\"addToShortList('athletes', {$this->m60->id}, {$this->ali->id})\"")
+        ->assertSeeHtml("wire:click=\"addToShortList('athletes', {$this->judo->id}, {$this->ali->id})\"")
         ->assertDontSeeHtml('view === \'grid\'');
 });
 
 it('adds and removes people, warns with the limit message when an add goes over, and saves', function () {
     $p4 = Submission::for($this->game, $this->assoc, 4);
     $page = livewire(Phase4Entry::class, ['game' => $this->game->id])
-        ->call('removeFromShortList', 'athletes', $this->m60->id, $this->omar->id)
+        ->call('removeFromShortList', 'athletes', $this->judo->id, $this->omar->id)
         ->call('removeFromShortList', 'officials', $this->judo->id, $this->coach->id)
         ->assertSet("athletes.{$this->m60->id}", [(string) $this->ali->id])->assertSet("officials.{$this->judo->id}", [])
         ->call('addToShortList', 'officials', $this->judo->id, $this->coach->id)->assertSet("officials.{$this->judo->id}", [(string) $this->coach->id])
-        ->call('addToShortList', 'athletes', $this->m60->id, $this->omar->id)
+        ->call('addToShortList', 'athletes', $this->judo->id, $this->omar->id)
         ->assertNotified('Over the maximum: Judo: 2 male athletes (limit 1)')
         ->assertSet("athletes.{$this->m60->id}", [(string) $this->ali->id, (string) $this->omar->id])
-        ->call('removeFromShortList', 'athletes', $this->m60->id, $this->omar->id)->call('save')->assertHasNoErrors();
+        ->call('removeFromShortList', 'athletes', $this->judo->id, $this->omar->id)->call('save')->assertHasNoErrors();
 
     expect($p4->entries()->pluck('person_id')->sort()->values()->all())->toBe([$this->ali->id, $this->coach->id]);
 });
@@ -165,14 +165,14 @@ it('adds and removes people, warns with the limit message when an add goes over,
 it('refuses to add an inactive person or someone not on the Long List', function () {
     $stranger = Person::factory()->create(['association_id' => $this->assoc->id]);
     $page = livewire(Phase4Entry::class, ['game' => $this->game->id])
-        ->call('removeFromShortList', 'athletes', $this->m60->id, $this->omar->id);
+        ->call('removeFromShortList', 'athletes', $this->judo->id, $this->omar->id);
     $this->omar->update(['is_active' => false]);
 
-    $page->call('addToShortList', 'athletes', $this->m60->id, $this->omar->id)->assertNotified('Omar Saleh is inactive.')
-        ->call('addToShortList', 'athletes', $this->m60->id, $stranger->id)->call('addToShortList', 'nope', $this->m60->id, $this->ali->id)
+    $page->call('addToShortList', 'athletes', $this->judo->id, $this->omar->id)->assertNotified('Omar Saleh is inactive.')
+        ->call('addToShortList', 'athletes', $this->judo->id, $stranger->id)->call('addToShortList', 'nope', $this->m60->id, $this->ali->id)
         ->assertSet("athletes.{$this->m60->id}", [(string) $this->ali->id])
         ->assertSeeHtmlInOrder(['data-column="long"', 'Omar Saleh', 'Inactive', 'data-column="short"'])
-        ->assertDontSeeHtml("wire:click=\"addToShortList('athletes', {$this->m60->id}, {$this->omar->id})\"");
+        ->assertDontSeeHtml("wire:click=\"addToShortList('athletes', {$this->judo->id}, {$this->omar->id})\"");
 });
 
 it('lets STA move people on the Short List with the same columns', function () {
@@ -181,7 +181,72 @@ it('lets STA move people on the Short List with the same columns', function () {
 
     livewire(StaPhase4Edit::class, ['record' => $this->game->getRouteKey(), 'submission' => $p4])
         ->assertSeeHtml('data-column="short"')->assertSee('← Remove')
-        ->call('removeFromShortList', 'athletes', $this->m60->id, $this->omar->id)->call('save')->assertHasNoErrors();
+        ->call('removeFromShortList', 'athletes', $this->judo->id, $this->omar->id)->call('save')->assertHasNoErrors();
 
     expect($p4->entries()->pluck('person_id')->sort()->values()->all())->toBe([$this->ali->id, $this->coach->id]);
+});
+
+it('lets an athlete be given final events beyond their Long List events, of their gender only, keeping at least one', function () {
+    $event = fn (string $name, EventGender $g) => GameEvent::factory()->create(['game_id' => $this->game->id, 'game_sport_id' => $this->judo->id,
+        'event_id' => Event::factory()->create(['sport_id' => $this->judo->sport_id, 'name' => $name, 'gender' => $g])->id]);
+    $w52 = $event('Women -52kg', EventGender::Women);
+    $mixed = $event('Mixed team', EventGender::Mixed);
+    $p4 = Submission::for($this->game, $this->assoc, 4);
+
+    livewire(Phase4Entry::class, ['game' => $this->game->id])
+        // The Events control lists the sport's events open to Ali's gender, his Long List event ticked.
+        ->assertSeeHtml('aria-label="Events for Ali Hasan"')
+        ->assertSeeHtml('role="checkbox" aria-checked="true" wire:click="toggleShortListEvent('.$this->m60->id.', '.$this->ali->id.')"')
+        ->assertSeeHtml('role="checkbox" aria-checked="false" wire:click="toggleShortListEvent('.$mixed->id.', '.$this->ali->id.')"')
+        ->assertDontSeeHtml('wire:click="toggleShortListEvent('.$w52->id.', '.$this->ali->id.')"')
+        ->call('toggleShortListEvent', $mixed->id, $this->ali->id)->assertSet("athletes.{$mixed->id}", [(string) $this->ali->id])
+        ->call('toggleShortListEvent', $w52->id, $this->ali->id)->assertNotified('Ali Hasan cannot enter a '.EventGender::Women->label().' event.')
+        ->assertSet("athletes.{$w52->id}", fn ($ids) => $ids === null || $ids === [])
+        ->call('toggleShortListEvent', $this->m60->id, $this->ali->id)->assertSet("athletes.{$this->m60->id}", [(string) $this->omar->id])
+        ->call('toggleShortListEvent', $mixed->id, $this->ali->id)->assertNotified('Keep at least one event.')
+        ->assertSet("athletes.{$mixed->id}", [(string) $this->ali->id])
+        ->call('save')->assertHasNoErrors();
+
+    expect($p4->entries()->where('person_id', $this->ali->id)->pluck('game_event_id')->all())->toBe([$mixed->id]);
+});
+
+it('adds an athlete back with their Long List events and removes them from every event of the sport', function () {
+    $mixed = GameEvent::factory()->create(['game_id' => $this->game->id, 'game_sport_id' => $this->judo->id,
+        'event_id' => Event::factory()->create(['sport_id' => $this->judo->sport_id, 'name' => 'Mixed team', 'gender' => EventGender::Mixed])->id]);
+
+    livewire(Phase4Entry::class, ['game' => $this->game->id])
+        ->call('toggleShortListEvent', $mixed->id, $this->ali->id)
+        ->call('removeFromShortList', 'athletes', $this->judo->id, $this->ali->id)
+        ->assertSet("athletes.{$this->m60->id}", [(string) $this->omar->id])->assertSet("athletes.{$mixed->id}", [])
+        // Off the Short List, the Events control is gone and the toggle does nothing.
+        ->assertDontSeeHtml('aria-label="Events for Ali Hasan"')
+        ->call('toggleShortListEvent', $mixed->id, $this->ali->id)->assertSet("athletes.{$mixed->id}", [])
+        ->call('addToShortList', 'athletes', $this->judo->id, $this->ali->id)
+        ->assertSet("athletes.{$this->m60->id}", [(string) $this->omar->id, (string) $this->ali->id])->assertSet("athletes.{$mixed->id}", []);
+});
+
+it('refuses on save an event of another gender or another sport, set directly', function () {
+    $karate = GameSport::factory()->create(['game_id' => $this->game->id,
+        'sport_id' => Sport::factory()->create(['association_id' => $this->assoc->id, 'name' => 'Karate'])->id]);
+    $kumite = GameEvent::factory()->create(['game_id' => $this->game->id, 'game_sport_id' => $karate->id,
+        'event_id' => Event::factory()->create(['sport_id' => $karate->sport_id, 'name' => 'Kumite', 'gender' => EventGender::Men])->id]);
+    $w52 = GameEvent::factory()->create(['game_id' => $this->game->id, 'game_sport_id' => $this->judo->id,
+        'event_id' => Event::factory()->create(['sport_id' => $this->judo->sport_id, 'name' => 'Women -52kg', 'gender' => EventGender::Women])->id]);
+
+    $page = livewire(Phase4Entry::class, ['game' => $this->game->id])
+        ->set("athletes.{$w52->id}", [(string) $this->ali->id])->set("athletes.{$kumite->id}", [(string) $this->omar->id])->call('save')
+        ->assertHasErrors(["athletes.{$w52->id}", "athletes.{$kumite->id}"])->assertSee('Women -52kg: Ali Hasan (Male) cannot enter a Female event.');
+
+    expect($page->errors()->first("athletes.{$kumite->id}"))->toBe(ShortListChecks::NOT_ON_LONG_LIST);
+
+    expect(Submission::for($this->game, $this->assoc, 4)->entries()->whereIn('game_event_id', [$w52->id, $kumite->id])->exists())->toBeFalse();
+});
+
+it('previews the PDF of the chosen sport and shows one Preview PDF button per sport', function () {
+    $karate = GameSport::factory()->create(['game_id' => $this->game->id,
+        'sport_id' => Sport::factory()->create(['association_id' => $this->assoc->id, 'name' => 'Karate'])->id]);
+
+    livewire(Phase4Entry::class, ['game' => $this->game->id])
+        ->assertSee('Preview PDF · Judo')->assertSee('Preview PDF · Karate')->assertSeeHtml('wire:click="previewPdf('.$karate->id.')"')
+        ->call('previewPdf', $karate->id)->assertFileDownloaded('short-list-karate-preview.pdf');
 });

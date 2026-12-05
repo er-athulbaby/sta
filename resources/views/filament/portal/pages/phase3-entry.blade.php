@@ -18,6 +18,7 @@
         $thEdge = 'padding: 12px 20px; font-weight: 600';
         $headRow = 'text-align: left; font-size: 12px; color: var(--sta-fg-muted, #475569); text-transform: uppercase; letter-spacing: 0.05em';
         $missingStyle = 'color: var(--sta-fg-orange-800, #9A3412); font-weight: 600';
+        $mutedStyle = 'color: var(--sta-fg-muted, #475569)'; // team officials: a missing scan is never flagged in the game phases
     @endphp
 
     @if ($p2 !== null)
@@ -158,7 +159,7 @@
                                         @endforeach
                                         <td style="padding: 10px 12px">
                                             <div style="display: flex; flex-direction: column; font-size: 13px">
-                                                @if ($p->passport_scan_path)<x-sta.passport-links :person="$p" label="Passport" />@else<span style="{{ $missingStyle }}">Passport missing</span>@endif
+                                                @if ($p->passport_scan_path)<x-sta.passport-links :person="$p" label="Passport" />@else<span style="{{ $athletesGroup ? $missingStyle : $mutedStyle }}">Passport missing</span>@endif
                                                 @if ($p->cpr_front_path)<span>CPR · <a href="{{ $url($p->cpr_front_path) }}" target="_blank" aria-label="View CPR scan of {{ $p->fullName() }}" style="font-weight: 600">View</a></span>@else<span style="color: var(--sta-fg-muted, #475569)">No CPR</span>@endif
                                                 @include('filament.portal.partials.travel-cell')
                                             </div>
@@ -219,7 +220,7 @@
                                     </div>
                                 @endif
                                 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px">
-                                    @if ($p->passport_scan_path)<x-sta.passport-links :person="$p" label="Passport scan" />@else<span style="{{ $missingStyle }}">Passport scan missing</span>@endif
+                                    @if ($p->passport_scan_path)<x-sta.passport-links :person="$p" label="Passport scan" />@else<span style="{{ $athletesGroup ? $missingStyle : $mutedStyle }}">Passport scan missing</span>@endif
                                     @if ($p->cpr_front_path)<span>CPR scan · <a href="{{ $url($p->cpr_front_path) }}" target="_blank" aria-label="View CPR scan of {{ $p->fullName() }}" style="font-weight: 600">View</a></span>@else<span style="color: var(--sta-fg-muted, #475569)">No CPR</span>@endif
                                     @include('filament.portal.partials.travel-cell')
                                 </div>
