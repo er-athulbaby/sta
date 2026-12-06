@@ -423,7 +423,8 @@ class GameDashboard extends Page
             ->visible(fn () => $this->canManage())
             ->requiresConfirmation()
             ->modalHeading('Re-open submission')
-            ->schema([DateTimePicker::make('deadline')->label('New deadline')->required()->seconds(false), TextInput::make('note')->maxLength(255)])
+            ->schema([DateTimePicker::make('deadline')->label('New deadline')->required()->seconds(false)
+                ->default(fn () => now('Asia/Bahrain')->addDays(3)->setTime(23, 59)), TextInput::make('note')->maxLength(255)])
             ->action(fn (array $data, array $arguments) => $this->reopen(
                 $arguments['association'], $arguments['phase'], Carbon::parse($data['deadline'])->format('Y-m-d H:i'), $data['note'] ?? null));
     }

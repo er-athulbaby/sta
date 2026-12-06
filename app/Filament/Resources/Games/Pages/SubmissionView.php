@@ -13,13 +13,19 @@ use App\Models\Submission;
 use App\Notifications\NewComment;
 use App\Services\Phases\LongListChecks;
 use App\Services\Phases\ShortListChecks;
+use App\Services\Phases\SubmissionWorkflow;
+use Carbon\Carbon;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Support\Components\Attributes\Unexposed;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Models\Activity;
 
 class SubmissionView extends Page
@@ -142,6 +148,48 @@ class SubmissionView extends Page
                 ->visible(fn () => StaArea::EditAsSta->can(StaAction::Save) && in_array($this->submission->phase, [1, 2, 3, 4], true))
                 ->url(fn () => GameResource::getUrl('submission-edit-'.$this->submission->phase, ['record' => $this->record, 'submission' => $this->submission])),
             self::remarkAction('comment', fn () => $this->submission),
+            // The edit-request notification lands here, so STA can act on it without going to the game dashboard.
+            Action::make('reopenForEdit')->label('Re-open for editing')
+                ->visible(fn () => $this->canReopen())
+                ->modalHeading('Re-open for editing')
+                ->modalDescription(fn () => 'The association can edit and submit again until the new deadline.'
+                    .($this->submission->edit_request_reason ? ' Their request: "'.$this->submission->edit_request_reason.'"' : ''))
+                ->schema([DateTimePicker::make('deadline')->label('New deadline')->required()->seconds(false)
+                    ->default(fn () => now('Asia/Bahrain')->addDays(3)->setTime(23, 59)), TextInput::make('note')->maxLength(255)])
+                ->modalSubmitActionLabel('Re-open')
+                ->action(function (array $data) {
+                    abort_unless($this->canReopen(), 403);
+                    $this->workflowStep(fn () => app(SubmissionWorkflow::class)->reopen($this->submission, auth()->user(),
+                        Carbon::parse($data['deadline'], 'Asia/Bahrain'), $data['note'] ?? null), 'Re-opened · '.$this->submission->association->name.' notified');
+                }),
+            Action::make('declineEditRequest')->label('Decline edit request')->color('gray')
+                ->visible(fn () => $this->submission->edit_requested_at !== null && StaArea::Games->can(StaAction::Save))
+                ->modalHeading('Decline edit request')
+                ->schema([TextInput::make('note')->label('Note to the association')->required()->maxLength(255)])
+                ->modalSubmitActionLabel('Decline request')
+                ->action(function (array $data) {
+                    abort_unless($this->submission->edit_requested_at !== null && StaArea::Games->can(StaAction::Save), 403);
+                    $this->workflowStep(fn () => app(SubmissionWorkflow::class)->declineEdit($this->submission, auth()->user(), trim($data['note'])),
+                        'Edit request declined · '.$this->submission->association->name.' notified');
+                }),
         ];
+    }
+
+    /** Re-open needs Games › Save (as on the game dashboard) and a submitted entry. */
+    private function canReopen(): bool
+    {
+        return StaArea::Games->can(StaAction::Save)
+            && in_array($this->submission->status, [SubmissionStatus::Submitted, SubmissionStatus::AwaitingAssocAdmin], true);
+    }
+
+    private function workflowStep(callable $step, string $done): void
+    {
+        try {
+            DB::transaction($step);
+            Notification::make()->success()->title($done)->send();
+        } catch (ValidationException $e) {
+            Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->send();
+        }
+        $this->submission->refresh();
     }
 }

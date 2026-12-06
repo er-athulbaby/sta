@@ -28,7 +28,9 @@
         <div class="sta-banner sta-banner-warn" role="status">
             <strong>Edit requested on {{ \App\Support\Sta::dateTime($s->edit_requested_at) }}{{ ($by = \App\Models\User::withoutGlobalScopes()->find($s->edit_requested_by)) ? ' by '.$by->name : '' }}</strong>
             <span class="whitespace-pre-line" style="flex-basis: 100%">{{ $s->edit_request_reason }}</span>
-            <span style="flex-basis: 100%; font-size: 13px">Re-open or decline it from the game dashboard (the association's phase cell).</span>
+            @if (\App\Enums\StaArea::Games->can(\App\Enums\StaAction::Save))
+                <span style="flex-basis: 100%; font-size: 13px">Use "Re-open for editing" or "Decline edit request" at the top of this page.</span>
+            @endif
         </div>
     @endif
 

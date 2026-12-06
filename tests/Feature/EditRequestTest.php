@@ -147,3 +147,41 @@ it('hides Decline from STA users without Games save, and refuses it', function (
         ->assertDontSee('Decline edit request')->assertActionHidden('declineEdit');
     expect($this->sub->fresh()->edit_requested_at)->not->toBeNull();
 });
+
+it('lets STA re-open from the submission view the notification opens, even after the deadline passed', function () {
+    Notification::fake();
+    requestEdit($this->editor);
+    $this->game->phase(1)->update(['deadline' => now()->subDay()]); // overdue, as on the live report
+    actingInAdmin($this->sta);
+
+    livewire(SubmissionView::class, ['record' => $this->game->getRouteKey(), 'submission' => $this->sub])
+        ->assertSee('Re-open for editing')->assertSee('Decline edit request')
+        ->callAction('reopenForEdit') // the default new deadline (3 days ahead) is enough
+        ->assertHasNoActionErrors()->assertNotified('Re-opened · Bahrain Weightlifting Federation notified')
+        ->assertDontSee('Decline edit request');
+
+    $s = $this->sub->fresh();
+    expect($s->status)->toBe(SubmissionStatus::Draft)->and($s->edit_requested_at)->toBeNull()
+        ->and($s->deadline_override->isFuture())->toBeTrue();
+    actingInPortal($this->editor);
+    livewire(Phase1Entry::class, ['game' => $this->game->id])->assertSet('readOnlyReason', null);
+});
+
+it('lets STA decline from the submission view', function () {
+    Notification::fake();
+    requestEdit($this->editor);
+    actingInAdmin($this->sta);
+
+    livewire(SubmissionView::class, ['record' => $this->game->getRouteKey(), 'submission' => $this->sub])
+        ->callAction('declineEditRequest', ['note' => 'Too late'])->assertNotified('Edit request declined · Bahrain Weightlifting Federation notified');
+
+    expect($this->sub->fresh()->edit_requested_at)->toBeNull()->and($this->sub->fresh()->status)->toBe(SubmissionStatus::Submitted);
+});
+
+it('hides Re-open and Decline on the submission view from STA without Games save', function () {
+    requestEdit($this->editor);
+    actingInAdmin(grantSta(User::factory()->sta()->create(), StaPermission::ViewSubmissions));
+
+    livewire(SubmissionView::class, ['record' => $this->game->getRouteKey(), 'submission' => $this->sub])
+        ->assertActionHidden('reopenForEdit')->assertActionHidden('declineEditRequest')->assertDontSee('Re-open for editing');
+});
