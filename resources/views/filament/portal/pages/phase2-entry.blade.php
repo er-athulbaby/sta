@@ -71,7 +71,7 @@
                                 @endphp
                                 <tr style="border-top: 1px solid var(--sta-bd-row, #EEF2F6)" wire:key="event-{{ $ge->id }}">
                                     <th scope="row" style="padding: 8px 20px; text-align: left; font-weight: 500">
-                                        <span style="display: flex; flex-direction: column; gap: 2px"><span>{{ $ge->event->name }}</span>
+                                        <span style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><span>{{ $ge->event->name }}</span>
                                             @if ($max !== null)<span class="sta-max">Up to {{ $max }} {{ \Illuminate\Support\Str::plural('athlete', $max) }}</span>@endif
                                         </span>
                                     </th>
