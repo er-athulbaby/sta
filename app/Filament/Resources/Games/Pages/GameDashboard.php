@@ -7,6 +7,7 @@ use App\Enums\StaAction;
 use App\Enums\StaArea;
 use App\Exports\LiteralRow;
 use App\Filament\Resources\Games\GameResource;
+use App\Jobs\BuildDocumentsZip;
 use App\Models\Association;
 use App\Models\GamePhase;
 use App\Models\GameSport;
@@ -523,6 +524,26 @@ class GameDashboard extends Page
             Action::make('gameFiles')->label('Game system files')->color('gray')
                 ->url(fn () => GameResource::getUrl('export-files', ['record' => $this->record]))
                 ->visible(fn () => $this->record->isPublished() && StaArea::GameFiles->can()),
+            // Passports and medical certificates: the same right as the game system files ZIP (Game system files: Print).
+            Action::make('documentsZip')->label('Download documents ZIP')->color('gray')
+                ->visible(fn () => $this->record->isPublished() && StaArea::GameSystemFiles->can(StaAction::Print))
+                ->modalDescription('Association / Sport / Athletes or Team officials / Male or Female / name: photo, passport and medical certificate (the WADA/TUE upload). Built in the background; you get a download link in Notifications.')
+                ->schema(fn () => [
+                    Select::make('phase')->label('List')->required()->default(3)
+                        ->options(array_filter([3 => 'Long List', 4 => $this->record->phase(4)->enabled ? 'Short List' : null])),
+                    Select::make('association_id')->label('Association')->placeholder('All associations')
+                        ->options($this->record->associations()->orderBy('name')->pluck('name', 'associations.id')),
+                ])
+                ->action(function (array $data) {
+                    abort_unless($this->record->fresh()->isPublished() && StaArea::GameSystemFiles->can(StaAction::Print), 403);
+                    $phase = (int) $data['phase'];
+                    abort_unless($phase === 3 || ($phase === 4 && $this->record->phase(4)->enabled), 422);
+                    $assoc = filled($data['association_id'] ?? null) ? (int) $data['association_id'] : null;
+                    abort_if($assoc && ! $this->record->associations()->whereKey($assoc)->exists(), 422);
+                    BuildDocumentsZip::dispatch($this->record, auth()->user(), $phase, $assoc);
+                    Notification::make()->success()->title('Building the documents ZIP')
+                        ->body('You will be notified here with a download link when it is ready.')->send();
+                }),
             Action::make('reports')->label('Reports')->color('gray')
                 ->url(fn () => GameResource::getUrl('reports', ['record' => $this->record]))
                 ->visible(fn () => StaArea::Reports->can()),

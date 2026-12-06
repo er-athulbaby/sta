@@ -155,9 +155,7 @@ class BuildGameFilesZip implements ShouldQueue
     {
         $base = strtr($pattern, ['{code}' => (string) $p->code, '{passport_no}' => (string) $p->passport_no, '{last_name}' => (string) $p->last_name,
             '{first_name}' => (string) $p->first_name, '{association_code}' => (string) $a->code, '{kind}' => $kind]);
-        $base = preg_replace('/[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $base); // bidi controls could disguise the extension
-        $base = trim(mb_substr(trim(preg_replace('/[\\\\\/:*?"<>|\x00-\x1F\x7F]/u', '_', $base), ' .'), 0, 200), ' .') ?: 'file';
-        $base = preg_replace('/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?=\.|$)/i', '$1_', $base); // Windows reserved device names
+        $base = self::safeSegment($base, 'file');
         $ext = preg_replace('/[^a-z0-9]/', '', strtolower($ext)) ?: 'bin';
         $name = "{$base}.{$ext}";
         for ($n = 2; isset($used[mb_strtolower($name)]); $n++) {
@@ -166,5 +164,14 @@ class BuildGameFilesZip implements ShouldQueue
         $used[mb_strtolower($name)] = true;
 
         return $name;
+    }
+
+    /** One zip-slip safe path segment (file or folder name) from user data; the rules are listed on fileName(). */
+    public static function safeSegment(string $name, string $fallback = 'unnamed'): string
+    {
+        $name = preg_replace('/[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $name); // bidi controls could disguise the extension
+        $name = trim(mb_substr(trim(preg_replace('/[\\\\\/:*?"<>|\x00-\x1F\x7F]/u', '_', $name), ' .'), 0, 200), ' .') ?: $fallback;
+
+        return preg_replace('/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?=\.|$)/i', '$1_', $name); // Windows reserved device names
     }
 }
